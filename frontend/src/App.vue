@@ -75,6 +75,7 @@ const progressMemes = [
   'No code was harmed. Emotionally, maybe.',
 ]
 const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
+const gifIndex = ref(0)
 const trendingGifs = ref<MemeGif[]>([])
 const sampleRepos = [
   { label: 'huma', detail: 'Go · small', url: 'https://github.com/danielgtaylor/huma' },
@@ -268,7 +269,7 @@ async function loadTrendingMemes() {
 
 function currentGif(): MemeGif | null {
   if (trendingGifs.value.length === 0) return null
-  return trendingGifs.value[memeIndex.value % trendingGifs.value.length]
+  return trendingGifs.value[gifIndex.value % trendingGifs.value.length]
 }
 
 function startMemes() {

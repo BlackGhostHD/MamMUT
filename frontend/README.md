@@ -7,11 +7,12 @@ repository URL and the backend clones it, parses supported files with
 tree-sitter, and returns per-language and per-file statistics plus a file-level
 dependency graph.
 
-The graph renders with Cytoscape using a deterministic static cluster layout (no
-live physics): files from the same Louvain community share a packed disc, so
-communities stay visually separate. Clicking a community row isolates that
-community and dims the rest. Node size grows with import connections; color
-marks the community. Community labels are AI-generated
+The graph renders with Cytoscape from a deterministic spring simulation: import
+edges act as springs, each Louvain community has a much stronger inward spring,
+and short-range repulsion keeps connected blobs readable. The **Re-flow** action
+re-seeds the simulation; community centroids repel each other so blobs do not
+merge. Clicking a community in the sticky legend or the coupling table isolates
+it and dims the rest. Community labels are AI-generated
 when the backend has a model key, otherwise directory-derived. Language chips
 filter the graph and recompute displayed degrees, cohesion, and modularity. The
 coupling table shows every community's size, internal/external edges, and

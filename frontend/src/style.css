@@ -2834,3 +2834,260 @@ html[data-contrast='high'] .sample-button {
     padding: 20px;
   }
 }
+
+.graph-actions {
+  display: flex;
+  flex: none;
+  gap: 7px;
+}
+
+.row-source,
+.source-inline {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.row-source {
+  display: inline-block;
+  margin-left: 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.source-inline:hover code,
+.row-source:hover {
+  text-decoration: underline;
+}
+
+.source-inline code {
+  color: inherit;
+}
+
+.node-source {
+  display: inline-block;
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.node-source:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+  .quality-table-scroll {
+    overflow: visible;
+  }
+
+  .quality-table,
+  .quality-table thead,
+  .quality-table tbody,
+  .quality-table tr,
+  .quality-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .quality-table {
+    white-space: normal;
+  }
+
+  .quality-table thead {
+    display: none;
+  }
+
+  .quality-table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .quality-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .quality-table td {
+    padding: 2px 0 !important;
+    white-space: normal;
+  }
+
+  .quality-table .rank-column {
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .quality-table .evidence-cell {
+    padding: 6px 0 !important;
+  }
+
+  .quality-table .finding-heading {
+    display: grid;
+    gap: 3px;
+  }
+
+  .quality-table .action-column {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 7px !important;
+  }
+
+  .quality-table .row-source {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .quality-table .finding-title,
+  .quality-table .finding-location,
+  .quality-table .finding-evidence {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 520px) {
+  .design-bar {
+    gap: 8px;
+  }
+
+  .design-label {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+
+  .contrast-switch {
+    gap: 6px;
+    padding: 3px 6px 3px 4px;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+  }
+
+  .contrast-track {
+    width: 30px;
+    height: 16px;
+  }
+
+  .contrast-thumb {
+    width: 10px;
+    height: 10px;
+  }
+
+  .contrast-switch[aria-checked='true'] .contrast-thumb {
+    transform: translateX(14px);
+  }
+}
+
+.table-filter input {
+  width: min(260px, 45vw);
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+}
+
+.table-filter input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 700px) {
+  .table-filter input {
+    width: 100%;
+  }
+
+  .table-filter {
+    width: 100%;
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 700px) {
+  .table-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .table-heading h2 {
+    grid-column: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .table-heading > span {
+    grid-column: 2;
+  }
+
+  .table-heading .table-filter {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .table-heading .table-filter input {
+    width: 100%;
+  }
+}
+
+.mobile-file-meta {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .file-table thead {
+    display: none;
+  }
+
+  .file-table,
+  .file-table tbody,
+  .file-table tr,
+  .file-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .file-table tr {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .file-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .file-table td {
+    padding: 1px 0 !important;
+    white-space: normal;
+  }
+
+  .file-table .path-cell {
+    overflow-wrap: anywhere;
+  }
+
+  .file-table .file-language,
+  .file-table .file-lines,
+  .file-table .file-bytes,
+  .file-table .file-nodes,
+  .file-table .file-errors {
+    display: none;
+  }
+
+  .file-table .mobile-file-meta {
+    display: block;
+    margin-top: 5px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .file-table .mobile-file-meta em {
+    color: var(--error);
+    font-style: normal;
+  }
+}

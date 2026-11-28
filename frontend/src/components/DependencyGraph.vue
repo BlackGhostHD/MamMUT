@@ -14,6 +14,7 @@ const selected = ref<GraphNode | null>(null)
 const focusedCommunityId = ref<number | null>(null)
 const selectedLanguages = ref<string[]>([])
 const query = ref('')
+const layoutSeed = ref(0)
 const themeTick = ref(0)
 const searchMatches = computed(() => {
   const needle = query.value.trim().toLowerCase()
@@ -222,27 +223,32 @@ function communityLayout(graph: CodeGraph): Map<string, Point> {
   const groups = new Map<number, GraphNode[]>()
   for (const node of graph.nodes) {
     const group = groups.get(node.community)
-    if (group) group.push(node)
-    else groups.set(node.community, [node])
+    if (group) group.push(index)
+    else groups.set(node.community, [index])
   }
 
-  const clusters = [...groups.entries()]
-    .map(([id, nodes]) => {
-      const sorted = [...nodes].sort(
-        (a, b) => b.degree - a.degree || a.id.localeCompare(b.id),
-      )
-      const radius = 30 + 48 * Math.sqrt(Math.max(0, sorted.length - 1))
-      return { id, nodes: sorted, radius }
-    })
-    .sort((a, b) => b.radius - a.radius || a.id - b.id)
+  const positions = nodes.map<Point>(() => ({ x: 0, y: 0 }))
+  const velocities = nodes.map<Point>(() => ({ x: 0, y: 0 }))
+  const orderedGroups = [...groups.entries()].sort(([a], [b]) => a - b)
 
-  const gap = 64
-  const area = clusters.reduce((sum, cluster) => sum + Math.PI * cluster.radius ** 2, 0)
-  const rowWidth = Math.max(720, Math.sqrt(area) * 1.35)
-  const positions = new Map<string, Point>()
-  let cursorX = 0
-  let cursorY = 0
-  let rowHeight = 0
+  // Seed each community on a golden spiral, with jittered node positions inside
+  // its disc. The simulation refines this into an organic cluster.
+  for (const [groupIndex, [, members]] of orderedGroups.entries()) {
+    const angle = groupIndex * GOLDEN_ANGLE + seed * 0.37
+    const orbit = 70 + 62 * Math.sqrt(groupIndex)
+    const centerX = Math.cos(angle) * orbit
+    const centerY = Math.sin(angle) * orbit
+    const seedRadius = 38 + 26 * Math.sqrt(members.length)
+    for (const nodeIndex of members) {
+      const node = nodes[nodeIndex]
+      const theta = hashUnit(node.id, seed + 11) * Math.PI * 2
+      const radius = seedRadius * Math.sqrt(hashUnit(node.id, seed + 29))
+      positions[nodeIndex] = {
+        x: centerX + Math.cos(theta) * radius,
+        y: centerY + Math.sin(theta) * radius,
+      }
+    }
+  }
 
   for (const cluster of clusters) {
     const diameter = cluster.radius * 2
@@ -358,6 +364,11 @@ function fitGraph() {
   cy?.fit(undefined, 40)
 }
 
+function rerunLayout() {
+  layoutSeed.value++
+  renderGraph()
+}
+
 function focusNode(path: string) {
   query.value = ''
   pendingFocusPath = path
@@ -427,7 +438,7 @@ async function renderGraph() {
   await nextTick()
   if (!container.value) return
   const graph = displayGraph.value
-  const positions = communityLayout(graph)
+  const positions = springLayout(graph, layoutSeed.value)
   const highContrast = document.documentElement.dataset.contrast === 'high'
   const nodeBorder = highContrast ? '#ffffff' : '#061626'
   const nodeLabel = highContrast ? '#ffffff' : '#d9f4ff'
@@ -609,9 +620,25 @@ onBeforeUnmount(() => {
           coupling details.
         </p>
       </div>
-      <button type="button" class="ghost-button" :disabled="displayGraph.nodes.length === 0" @click="fitGraph">
-        Fit graph
-      </button>
+      <div class="graph-actions">
+        <button
+          type="button"
+          class="ghost-button"
+          :disabled="displayGraph.nodes.length === 0"
+          title="Re-run the community spring simulation with a new seed"
+          @click="rerunLayout"
+        >
+          Re-flow
+        </button>
+        <button
+          type="button"
+          class="ghost-button"
+          :disabled="displayGraph.nodes.length === 0"
+          @click="fitGraph"
+        >
+          Fit graph
+        </button>
+      </div>
     </div>
 
     <div v-if="displayGraph.nodes.length > 0" class="graph-search" role="search">
