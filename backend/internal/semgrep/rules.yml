@@ -405,3 +405,232 @@ rules:
     pattern-either:
       - pattern: $X.unwrap()
       - pattern: $X.expect(...)
+
+  - id: mammut-java-system-exit
+    languages: [java]
+    severity: WARNING
+    message: "System.exit terminates the whole JVM and bypasses normal shutdown; throw/return instead."
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: System.exit(...)
+
+  - id: mammut-java-catch-throwable
+    languages: [java]
+    severity: WARNING
+    message: "Catching Throwable also catches JVM errors such as OutOfMemoryError."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: catch (Throwable $ERR) { ... }
+
+  - id: mammut-java-script-engine-eval
+    languages: [java]
+    severity: ERROR
+    message: "ScriptEngine.eval executes dynamic code; treat input as untrusted."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $ENGINE.eval(...)
+
+  - id: mammut-java-xml-decoder
+    languages: [java]
+    severity: ERROR
+    message: "XMLDecoder can instantiate arbitrary classes from untrusted XML."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: new XMLDecoder(...)
+
+  - id: mammut-java-process-builder
+    languages: [java]
+    severity: WARNING
+    message: "ProcessBuilder with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new ProcessBuilder(...).start()
+
+  - id: mammut-java-sql-concat
+    languages: [java]
+    severity: WARNING
+    message: "String concatenation in SQL can enable SQL injection; use bind parameters."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $STMT.executeQuery("..." + ...)
+
+  - id: mammut-java-thread-sleep
+    languages: [java]
+    severity: INFO
+    message: "Thread.sleep blocks a request/worker thread; prefer scheduled waits."
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: Thread.sleep(...)
+
+  - id: mammut-java-random
+    languages: [java]
+    severity: INFO
+    message: "java.util.Random is not suitable for security-sensitive values."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new Random(...)
+
+  - id: mammut-python-os-system
+    languages: [python]
+    severity: ERROR
+    message: "os.system/os.popen invokes a shell; dynamic input can inject commands."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: mammut-python-requests-verify-false
+    languages: [python]
+    severity: ERROR
+    message: "TLS verification disabled for an HTTP request."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: requests.$METHOD(..., verify=False, ...)
+
+  - id: mammut-python-unverified-ssl
+    languages: [python]
+    severity: ERROR
+    message: "Unverified SSL contexts disable certificate validation."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: ssl._create_unverified_context(...)
+
+  - id: mammut-python-bare-except
+    languages: [python]
+    severity: WARNING
+    message: "Bare except catches SystemExit and KeyboardInterrupt; catch a specific exception."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: |
+      try:
+        ...
+      except:
+        ...
+
+  - id: mammut-python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: "MD5/SHA-1 are weak for security-sensitive hashing."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: mammut-python-flask-debug
+    languages: [python]
+    severity: ERROR
+    message: "Flask debug mode must not run in production; it exposes an interactive debugger."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: mammut-python-csrf-exempt
+    languages: [python]
+    severity: WARNING
+    message: "csrf_exempt disables Django CSRF protection for this view."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: |
+      @csrf_exempt
+      def $F(...):
+        ...
+
+  - id: mammut-python-mktemp
+    languages: [python]
+    severity: WARNING
+    message: "tempfile.mktemp has a race condition; use NamedTemporaryFile or mkstemp."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: tempfile.mktemp(...)
+
+  - id: mammut-python-pickle-load
+    languages: [python]
+    severity: ERROR
+    message: "pickle.load can execute arbitrary code from untrusted data."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: pickle.load(...)
+
+  - id: mammut-js-new-function
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "new Function behaves like eval and executes arbitrary code."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: new Function(...)
+
+  - id: mammut-js-timeout-string
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "String-based setTimeout/setInterval is evaluated as code."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)
+
+  - id: mammut-js-cookie-write
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "document.cookie writes need explicit Secure/HttpOnly/SameSite decisions."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: document.cookie = $VALUE
+
+  - id: mammut-js-postmessage-wildcard
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "postMessage with '*' broadcasts to any origin."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $TARGET.postMessage(..., "*", ...)
+
+  - id: mammut-js-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "dangerouslySetInnerHTML can introduce XSS; sanitize the markup."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-regex: 'dangerouslySetInnerHTML'
+
+  - id: mammut-js-bypass-security-trust
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Angular sanitizer bypass can introduce XSS; sanitize before trusting HTML."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $SANITIZER.bypassSecurityTrustHtml(...)
+
+  - id: mammut-js-window-open
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "window.open with a dynamic URL can be abused for reverse tabnabbing/phishing."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: window.open(...)

@@ -121,7 +121,7 @@ progress caption.
 
 ## Semgrep code smells
 
-After parsing, the backend runs the 39 bundled rules in
+After parsing, the backend runs the 63 bundled rules in
 `internal/semgrep/rules.yml` with Semgrep. Semgrep's CLI does not ship a rule
 registry by default; fetching `auto`/registry packs needs network and makes runs
 non-deterministic, so MamMUT keeps a versioned local rule set for offline,
