@@ -762,13 +762,24 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-if="view === 'start' && !loading" class="welcome-panel" aria-label="What MamMUT reports">
-      <div class="welcome-heading">
-        <p class="rail-kicker">Start here</p>
-        <h2>One repository. Four kinds of evidence.</h2>
-        <p>
-          Paste a public git URL and MamMUT builds the map instead of guessing from filenames.
-          The report stays deterministic; the model is only asked to judge supplied facts.
-        </p>
+      <div class="welcome-heading welcome-heading-logo">
+        <div class="welcome-emblem-frame">
+          <img
+            class="welcome-emblem"
+            src="/mammut-logo.svg"
+            alt="MamMUT otter and mammoth emblem"
+            width="360"
+            height="330"
+          />
+        </div>
+        <div class="welcome-emblem-copy">
+          <p class="welcome-wordmark">MamMUT</p>
+          <p class="welcome-tagline">Selbst Deepseek war es zu kalt im MI</p>
+          <p class="welcome-description">
+            Paste a public git URL and MamMUT builds the map instead of guessing from filenames.
+            The report stays deterministic; the model is only asked to judge supplied facts.
+          </p>
+        </div>
       </div>
 
       <div class="feature-grid">

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 15 360 330" width="360" height="330" role="img" aria-labelledby="mammut-logo-title">
+  <title id="mammut-logo-title">MamMUT otter and mammoth emblem</title>
+
+  
+  <g id="otter" stroke="#2f231b" stroke-linejoin="round" stroke-linecap="round">
+    
+    <path d="M 326 128 C 346 125, 358 106, 351 84 C 348 76, 340 82, 339 94 C 338 105, 332 114, 322 116 Z" fill="#6b513e" stroke-width="3" />
+    
+    <circle cx="274" cy="62" r="9.5" fill="#58473a" stroke-width="3" />
+    <circle cx="274" cy="62" r="4.2" fill="#8d745f" stroke="none" />
+    <circle cx="326" cy="62" r="9.5" fill="#58473a" stroke-width="3" />
+    <circle cx="326" cy="62" r="4.2" fill="#8d745f" stroke="none" />
+    
+    <path d="M 271 130 C 269 109, 277 95, 300 95 C 323 95, 331 109, 329 130 Z" fill="#58473a" stroke-width="3" />
+    <path d="M 284 128 C 284 111, 290 103, 300 103 C 310 103, 316 111, 316 128 Z" fill="#ece6df" stroke="none" />
+    
+    <path d="M 269 78 C 269 59, 282 50, 300 50 C 318 50, 331 59, 331 78 C 331 94, 318 103, 300 103 C 282 103, 269 94, 269 78 Z" fill="#6b513e" stroke-width="3" />
+    
+    <path d="M 286 57 Q 300 53, 314 57" fill="none" stroke="#8d745f" stroke-width="2.5" />
+    
+    <path d="M 278 86 C 278 75, 288 71, 300 71 C 312 71, 322 75, 322 86 C 322 95, 312 100, 300 100 C 288 100, 278 95, 278 86 Z" fill="#ece6df" stroke="none" />
+    
+    <circle cx="286" cy="72" r="3.8" fill="#1c1511" stroke="none" />
+    <circle cx="284.8" cy="70.8" r="1.2" fill="#ffffff" stroke="none" />
+    <circle cx="314" cy="72" r="3.8" fill="#1c1511" stroke="none" />
+    <circle cx="312.8" cy="70.8" r="1.2" fill="#ffffff" stroke="none" />
+    
+    <path d="M 294 76 Q 300 73, 306 76 Q 304 83, 300 84 Q 296 83, 294 76 Z" fill="#2f231b" stroke="none" />
+    <path d="M 300 84 L 300 88 M 291 88 Q 295.5 92.5, 300 88 Q 304.5 92.5, 309 88" fill="none" stroke="#2f231b" stroke-width="2.2" />
+    
+    <g stroke="#2f231b" stroke-width="1.5">
+      <line x1="284" y1="83" x2="273" y2="81" />
+      <line x1="284" y1="87" x2="272" y2="87" />
+      <line x1="285" y1="91" x2="274" y2="93" />
+      <line x1="316" y1="83" x2="327" y2="81" />
+      <line x1="316" y1="87" x2="328" y2="87" />
+      <line x1="315" y1="91" x2="326" y2="93" />
+    </g>
+    
+    <ellipse cx="278" cy="126" rx="10" ry="6.8" fill="#58473a" stroke-width="2.8" />
+    <ellipse cx="322" cy="126" rx="10" ry="6.8" fill="#58473a" stroke-width="2.8" />
+  </g>
+
+  
+  <g id="mammoth" stroke="#17212a" stroke-linejoin="round" stroke-linecap="round">
+    
+    <path d="M 248 168 C 216 154, 192 174, 197 206 C 192 230, 206 258, 234 259 C 246 259, 254 250, 260 238 Z" fill="#25343e" stroke-width="4.5" />
+    <path d="M 242 184 C 222 178, 211 192, 214 214 C 216 232, 226 244, 240 242" fill="none" stroke="#455058" stroke-width="4" />
+
+    <path d="M 352 168 C 384 154, 408 174, 403 206 C 408 230, 394 258, 366 259 C 354 259, 346 250, 340 238 Z" fill="#25343e" stroke-width="4.5" />
+    <path d="M 358 184 C 378 178, 389 192, 386 214 C 384 232, 374 244, 360 242" fill="none" stroke="#455058" stroke-width="4" />
+
+    
+    <path d="M 250 166
+             C 248 144, 262 128, 280 123
+             C 288 117, 312 117, 320 123
+             C 338 128, 352 144, 350 166
+             C 362 182, 366 208, 358 234
+             C 366 252, 366 280, 354 300
+             L 346 292 L 340 314 L 328 302
+             C 318 312, 282 312, 272 302
+             L 260 314 L 254 292 L 246 300
+             C 234 280, 234 252, 242 234
+             C 234 208, 238 182, 250 166 Z" fill="#25343e" stroke-width="4.5" />
+
+    
+    <path d="M 288 134 C 292 148, 304 157, 316 161" fill="none" stroke="#8e98a1" stroke-width="3" />
+    <path d="M 276 144 C 279 154, 285 161, 293 165" fill="none" stroke="#6b747b" stroke-width="2.4" />
+
+    
+    <path d="M 262 182
+             C 272 164, 328 164, 338 182
+             C 348 200, 348 228, 336 248
+             C 326 266, 321 286, 322 308
+             C 323 324, 332 329, 338 320
+             C 342 313, 349 316, 348 326
+             C 346 346, 324 356, 304 352
+             C 281 347, 270 326, 271 298
+             C 272 276, 268 260, 260 246
+             C 250 226, 252 200, 262 182 Z" fill="#455058" stroke-width="4.2" />
+
+    
+    <g fill="none" stroke="#8e98a1" stroke-width="2.5">
+      <path d="M 284 246 Q 300 240, 316 246" />
+      <path d="M 283 266 Q 299 260, 315 266" />
+      <path d="M 283 286 Q 298 281, 314 287" />
+      <path d="M 284 306 Q 298 302, 313 308" />
+    </g>
+
+    
+    <path d="M 259 207 Q 266 196, 273 207" fill="none" stroke="#f3efea" stroke-width="3.8" />
+    <path d="M 327 207 Q 334 196, 341 207" fill="none" stroke="#f3efea" stroke-width="3.8" />
+
+    
+    <path d="M 267 255
+             C 249 278, 224 290, 204 282
+             C 188 275, 184 252, 198 232
+             C 175 248, 170 282, 192 303
+             C 214 322, 254 313, 275 280 Z" fill="#f3efea" stroke-width="4.5" />
+    <path d="M 271 275 C 251 304, 217 312, 196 296 C 185 287, 180 274, 182 260 C 185 276, 194 288, 211 294 C 231 300, 254 290, 269 268 Z" fill="#d9d2c9" stroke="none" />
+
+    
+    <path d="M 333 255
+             C 351 278, 376 290, 396 282
+             C 412 275, 416 252, 402 232
+             C 425 248, 430 282, 408 303
+             C 386 322, 346 313, 325 280 Z" fill="#f3efea" stroke-width="4.5" />
+    <path d="M 329 275 C 349 304, 383 312, 404 296 C 415 287, 420 274, 418 260 C 415 276, 406 288, 389 294 C 369 300, 346 290, 331 268 Z" fill="#d9d2c9" stroke="none" />
+  </g>
+
+  
+</svg>
