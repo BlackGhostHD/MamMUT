@@ -121,11 +121,13 @@ progress caption.
 
 ## Semgrep code smells
 
-After parsing, the backend runs the bundled rules in
-`internal/semgrep/rules.yml` with Semgrep. It uses `semgrep` from `PATH`, falling
-back to `uvx semgrep`. It scans the parsed file list directly when it fits a
-safe argv budget, excludes generated/minified trees, uses a 3s per-file timeout,
-and caps jobs at 8. If tooling is unavailable, analysis still completes and
+After parsing, the backend runs the 39 bundled rules in
+`internal/semgrep/rules.yml` with Semgrep. Semgrep's CLI does not ship a rule
+registry by default; fetching `auto`/registry packs needs network and makes runs
+non-deterministic, so MamMUT keeps a versioned local rule set for offline,
+repeatable analysis. It uses `semgrep` from `PATH`, falling back to `uvx semgrep`.
+It scans the parsed file list directly when it fits a safe argv budget, excludes
+generated/minified trees, uses a 3s per-file timeout, and caps jobs at 8. If tooling is unavailable, analysis still completes and
 `lint.available` is false with an install hint. Findings are capped at 200;
 `lint.total` and `lint.rules` retain full counts. SSE reports live `linting`
 status with elapsed time, and the final files_done/files_total count.

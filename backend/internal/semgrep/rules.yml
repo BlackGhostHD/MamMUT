@@ -192,3 +192,216 @@ rules:
       category: code-smell
       confidence: MEDIUM
     pattern: puts ...
+
+  - id: mammut-js-innerhtml
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Assigning to innerHTML can introduce XSS; use textContent or a sanitizer."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $EL.innerHTML = $VALUE
+
+  - id: mammut-js-document-write
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "document.write can inject markup and breaks document parsing."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: document.write(...)
+
+  - id: mammut-js-child-process
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Shell execution with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+
+  - id: mammut-python-eval
+    languages: [python]
+    severity: ERROR
+    message: "Avoid eval/exec on untrusted input; it executes arbitrary code."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: mammut-python-pickle
+    languages: [python]
+    severity: WARNING
+    message: "pickle.loads can execute arbitrary code; use a safe format for untrusted data."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: pickle.loads(...)
+
+  - id: mammut-python-subprocess-shell
+    languages: [python]
+    severity: ERROR
+    message: "subprocess with shell=True can execute injected shell syntax."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+
+  - id: mammut-python-yaml-load
+    languages: [python]
+    severity: WARNING
+    message: "yaml.load is unsafe on untrusted data; use yaml.safe_load."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: yaml.load(...)
+
+  - id: mammut-go-http-get
+    languages: [go]
+    severity: WARNING
+    message: "http.Get has no explicit timeout; prefer an http.Client with a deadline."
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: http.Get(...)
+
+  - id: mammut-go-panic
+    languages: [go]
+    severity: WARNING
+    message: "panic on a normal error path crashes the process; return an error instead."
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: panic(...)
+
+  - id: mammut-go-context-todo
+    languages: [go]
+    severity: INFO
+    message: "context.TODO remembers a missing cancellation/timeout decision."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: context.TODO()
+
+  - id: mammut-java-print-stack-trace
+    languages: [java]
+    severity: WARNING
+    message: "printStackTrace leaks internals; use structured logging."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $ERR.printStackTrace(...)
+
+  - id: mammut-java-runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: "Runtime.exec with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: Runtime.getRuntime().exec(...)
+
+  - id: mammut-java-object-input-stream
+    languages: [java]
+    severity: WARNING
+    message: "ObjectInputStream deserializes untrusted types; validate or avoid Java serialization."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new ObjectInputStream(...)
+
+  - id: mammut-csharp-process-start
+    languages: [csharp]
+    severity: WARNING
+    message: "Process.Start with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: Process.Start(...)
+
+  - id: mammut-csharp-binaryformatter
+    languages: [csharp]
+    severity: ERROR
+    message: "BinaryFormatter is unsafe for untrusted data and obsolete in modern .NET."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: new BinaryFormatter(...)
+
+  - id: mammut-c-unsafe-string
+    languages: [c, cpp]
+    severity: WARNING
+    message: "Unbounded string function can overflow buffers; use a bounded alternative."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: strcpy(...)
+      - pattern: strcat(...)
+      - pattern: sprintf(...)
+      - pattern: gets(...)
+
+  - id: mammut-c-system
+    languages: [c, cpp]
+    severity: ERROR
+    message: "system() invokes a shell; dynamic arguments can execute injected commands."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: system(...)
+
+  - id: mammut-ruby-eval
+    languages: [ruby]
+    severity: ERROR
+    message: "Avoid eval on untrusted input; it executes arbitrary Ruby."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: eval(...)
+
+  - id: mammut-ruby-shell
+    languages: [ruby]
+    severity: WARNING
+    message: "Shell execution with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: system(...)
+      - pattern: "`...`"
+
+  - id: mammut-php-eval
+    languages: [php]
+    severity: ERROR
+    message: "Avoid eval on untrusted input; it executes arbitrary PHP."
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: eval(...)
+
+  - id: mammut-php-shell
+    languages: [php]
+    severity: WARNING
+    message: "Shell execution with dynamic input is a command-injection risk."
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: system(...)
+      - pattern: shell_exec(...)
+      - pattern: exec(...)
+
+  - id: mammut-rust-unwrap
+    languages: [rust]
+    severity: INFO
+    message: "unwrap/expect panics on None/Err; handle the failure explicitly."
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: $X.unwrap()
+      - pattern: $X.expect(...)
