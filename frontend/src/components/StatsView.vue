@@ -436,7 +436,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
               </div>
             </div>
             <div class="table-scroll">
-              <table>
+              <table class="smell-table">
                 <thead>
                   <tr>
                     <th scope="col">Severity</th>
@@ -450,13 +450,13 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                     v-for="(finding, index) in filteredFindings"
                     :key="`${finding.rule_id}-${finding.path}-${finding.start_line}-${index}`"
                   >
-                    <td>
+                    <td class="smell-severity">
                       <span class="severity" :class="severityClass(finding.severity)">
                         {{ finding.severity }}
                       </span>
                     </td>
-                    <td><code>{{ finding.rule_id }}</code></td>
-                    <td class="lint-location">
+                    <td class="smell-rule"><code>{{ finding.rule_id }}</code></td>
+                    <td class="lint-location smell-location">
                       <a
                         v-if="sourceHref(finding.path, finding.start_line)"
                         :href="sourceHref(finding.path, finding.start_line) ?? undefined"
@@ -466,7 +466,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                       ><code>{{ finding.path }}:{{ finding.start_line }}</code></a>
                       <code v-else>{{ finding.path }}:{{ finding.start_line }}</code>
                     </td>
-                    <td class="lint-message-cell">{{ finding.message }}</td>
+                    <td class="lint-message-cell smell-message">{{ finding.message }}</td>
                   </tr>
                 </tbody>
               </table>

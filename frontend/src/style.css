@@ -3102,3 +3102,49 @@ html[data-contrast='high'] .sample-button {
     font-style: normal;
   }
 }
+
+@media (max-width: 700px) {
+  .smell-table thead {
+    display: none;
+  }
+
+  .smell-table,
+  .smell-table tbody,
+  .smell-table tr,
+  .smell-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .smell-table tr {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .smell-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .smell-table td {
+    padding: 1px 0 !important;
+    white-space: normal;
+  }
+
+  .smell-table .smell-severity,
+  .smell-table .smell-rule {
+    display: inline-block;
+    width: auto;
+    margin-right: 8px;
+  }
+
+  .smell-table .smell-location {
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+  }
+
+  .smell-table .smell-message {
+    min-width: 0;
+    margin-top: 4px;
+    color: var(--muted);
+  }
+}
