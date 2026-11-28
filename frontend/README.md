@@ -5,18 +5,24 @@ repository URL and the backend clones it, parses supported files with
 tree-sitter, and returns per-language and per-file statistics plus a file-level
 dependency graph.
 
-The graph renders with Cytoscape (lazy-loaded) and a live d3-force simulation:
-dragging a node reheats the layout so its neighbors spring around it. Node size
-grows with import connections; color marks a Louvain community detected from the
-import topology. Community labels are directory-derived for readability. Language
-chips filter the graph to a subset of languages and recompute displayed degrees,
-cohesion, and modularity. The legend shows community size and cohesion; the node
-panel shows in/out degrees and instability (`out / total`). Isolated files (no
-resolved imports) are omitted and reported below the graph.
+The graph renders with Cytoscape using a fast static concentric layout (no
+live physics). Node size grows with import connections; color marks a Louvain
+community detected from the import topology. Community labels are AI-generated
+when the backend has a model key, otherwise directory-derived. Language chips
+filter the graph and recompute displayed degrees, cohesion, and modularity. The
+coupling table shows every community's size, internal/external edges, and
+cohesion; import cycles and the node inspector expose traceable evidence.
 
-The per-file table shows the 200 largest files. The rendered graph is capped at
-300 connected files and 2,000 edges, with a notice when capped; parsing and
-language stats remain complete.
+A deterministic **Fix first** quality report ranks the most actionable signals
+from lint findings, hotspots, communities, import cycles, and parse errors.
+Clicking a file-bearing row focuses that node in the graph. The report can be
+exported as Markdown.
+
+History comes from the repository's past commits: total commits/date range,
+recent commits, before/after `2025-03-01` period totals, churn hotspots, and
+co-change pairs ("changes together"). The per-file table shows the 200 largest
+files; the rendered graph is capped at 300 connected files and 2,000 edges, with
+a notice when capped. Parsing and language stats remain complete.
 
 Semgrep findings render in a Code smells table with severity, rule, location, and
 message, plus per-rule counts. If Semgrep is unavailable, the section reports the
@@ -27,10 +33,8 @@ by repository + commit). The Recent analyses list reopens a stored result withou
 re-running the backend; Clear removes the local history.
 
 Analysis runs through the async job API: the UI starts a job, opens an
-`EventSource` on `/api/analyze/jobs/{id}/events`, and updates the progress bar
-and current file from SSE `status` events. No polling. The stream closes after
-the terminal `complete` or `error` event; EventSource reconnects automatically if
-the connection drops.
+`EventSource` on `/api/analyze/jobs/{id}/events`, and renders all analysis steps
+up front. The current step has a spinner; completed steps are checked. No polling.
 
 ## Run
 

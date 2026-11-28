@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
-import type { AnalyzeResult } from '../api/client'
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import type { AnalyzeResult, Hotspot } from '../api/client'
+import QualityReport from './QualityReport.vue'
+import AIReview from './AIReview.vue'
+import { communityColor, pastelAt } from '../colors'
 
 const DependencyGraph = defineAsyncComponent(() => import('./DependencyGraph.vue'))
 
@@ -9,6 +12,65 @@ const props = defineProps<{
 }>()
 
 const numberFormat = new Intl.NumberFormat()
+
+const languageStrip = computed(() => {
+  const languages = props.result.languages.filter((language) => language.lines > 0).slice(0, 8)
+  const total = languages.reduce((sum, language) => sum + language.lines, 0)
+  return languages.map((language, index) => ({
+    name: language.name,
+    lines: language.lines,
+    width: total > 0 ? (language.lines / total) * 100 : 0,
+    color: pastelAt(index),
+  }))
+})
+
+const activity = computed(() => (props.result.history.activity ?? []).slice(-48))
+const activityMax = computed(() => Math.max(1, ...activity.value.map((point) => point.commits)))
+const hotspotMax = computed(() =>
+  Math.max(1, ...(props.result.history.hotspots ?? []).slice(0, 15).map((hotspot) => hotspot.commits)),
+)
+const maxLintRule = computed(() =>
+  Math.max(1, ...props.result.lint.rules.slice(0, 10).map((rule) => rule.count)),
+)
+
+function nodeColor(path: string): string {
+  const node = props.result.graph.nodes.find((entry) => entry.id === path)
+  return communityColor(node?.community ?? -1)
+}
+
+const coChangeGraph = computed(() => {
+  const pairs = (props.result.history.co_changes ?? []).slice(0, 8)
+  const paths = [...new Set(pairs.flatMap((pair) => [pair.source, pair.target]))]
+  const width = 760
+  const height = 300
+  const radius = 112
+  const nodes = paths.map((path, index) => {
+    const angle = (index / Math.max(1, paths.length)) * Math.PI * 2 - Math.PI / 2
+    return {
+      path,
+      label: path.split('/').pop() ?? path,
+      x: width / 2 + Math.cos(angle) * radius,
+      y: height / 2 + Math.sin(angle) * radius,
+    }
+  })
+  const byPath = new Map(nodes.map((node) => [node.path, node]))
+  const links = pairs.flatMap((pair) => {
+    const source = byPath.get(pair.source)
+    const target = byPath.get(pair.target)
+    return source && target ? [{ ...pair, source, target }] : []
+  })
+  return { nodes, links, width, height }
+})
+const focusedPath = ref('')
+const graphAnchor = ref<HTMLElement | null>(null)
+
+function focusPath(path: string) {
+  focusedPath.value = ''
+  void nextTick(() => {
+    focusedPath.value = path
+    graphAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 function formatNumber(value: number): string {
   return numberFormat.format(value)
@@ -33,24 +95,46 @@ function shortCommit(commit: string): string {
 function severityClass(severity: string): string {
   return severity.toLowerCase()
 }
+
+function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
+  if (hotspot.after > hotspot.before) return 'emerging'
+  if (hotspot.after < hotspot.before) return 'cooling'
+  return 'steady'
+}
 </script>
 
 <template>
   <section class="results" aria-live="polite">
-    <div class="repo-summary">
-      <div>
-        <p class="eyebrow">Analyzed</p>
-        <p class="repo-url">{{ props.result.repo_url }}</p>
-        <p class="repo-meta">
+    <section class="dossier-cover">
+      <div class="dossier-topline">
+        <span class="dossier-label">Architecture field report</span>
+        <span class="dossier-commit">
           commit <code :title="props.result.commit">{{ shortCommit(props.result.commit) }}</code>
-          · {{ formatNumber(props.result.files_parsed) }} parsed,
-          {{ formatNumber(props.result.files_skipped) }} skipped
           · {{ formatNumber(props.result.duration_ms) }} ms
-        </p>
+        </span>
       </div>
-    </div>
+      <h1 class="dossier-repo">{{ props.result.repo_url }}</h1>
+      <p class="dossier-note">
+        {{ formatNumber(props.result.files_parsed) }} files parsed ·
+        {{ formatNumber(props.result.files_skipped) }} skipped ·
+        {{ formatNumber(props.result.files_visited) }} visited
+      </p>
 
-    <div class="stat-grid">
+      <div class="language-strip" role="img" aria-label="Language composition by lines">
+        <span
+          v-for="segment in languageStrip"
+          :key="segment.name"
+          :style="{ width: `${segment.width}%`, backgroundColor: segment.color }"
+          :title="`${segment.name}: ${formatNumber(segment.lines)} lines`"
+        ></span>
+      </div>
+      <div class="language-strip-labels">
+        <span v-for="segment in languageStrip" :key="segment.name">
+          <i :style="{ backgroundColor: segment.color }"></i>{{ segment.name }}
+        </span>
+      </div>
+
+      <div class="stat-grid">
       <article class="stat-card">
         <span class="stat-label">Source lines</span>
         <strong>{{ formatNumber(props.result.total_lines) }}</strong>
@@ -71,11 +155,23 @@ function severityClass(severity: string): string {
         <span class="stat-label">Files visited</span>
         <strong>{{ formatNumber(props.result.files_visited) }}</strong>
       </article>
+      <article class="stat-card">
+        <span class="stat-label">Commits</span>
+        <strong>{{ formatNumber(props.result.history.total_commits) }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Hotspot files</span>
+        <strong>{{ formatNumber(props.result.history.changed_files) }}</strong>
+      </article>
       <article class="stat-card" :class="{ alert: props.result.lint.total > 0 }">
         <span class="stat-label">Code smells</span>
         <strong>{{ formatNumber(props.result.lint.total) }}</strong>
       </article>
-    </div>
+      </div>
+    </section>
+
+    <QualityReport :result="props.result" @select-path="focusPath" />
+    <AIReview :result="props.result" @select-path="focusPath" />
 
     <div v-if="props.result.languages.length === 0" class="empty">
       No supported source files were found. Supported extensions include
@@ -85,11 +181,143 @@ function severityClass(severity: string): string {
     </div>
 
     <template v-else>
-      <DependencyGraph :graph="props.result.graph" />
+      <div ref="graphAnchor">
+        <DependencyGraph :graph="props.result.graph" :focus-path="focusedPath" />
+      </div>
 
       <div class="table-block">
         <div class="table-heading">
-          <h2>Languages</h2>
+          <h2><span class="section-index">04</span>History &amp; hotspots</h2>
+          <span v-if="props.result.history.available">
+            {{ props.result.history.total_commits }} commits · {{ props.result.history.changed_files }} changed files
+          </span>
+          <span v-else>Unavailable</span>
+        </div>
+
+        <div v-if="!props.result.history.available" class="lint-message">
+          Could not read commit history.
+          <span v-if="props.result.history.error">{{ props.result.history.error }}</span>
+        </div>
+        <template v-else>
+          <div class="period-grid">
+            <article
+              v-for="period in [props.result.history.before, props.result.history.after]"
+              :key="period.label"
+              class="period-card"
+            >
+              <h3>{{ period.label }}</h3>
+              <div class="period-stats">
+                <div>
+                  <strong>{{ formatNumber(period.commits) }}</strong>
+                  <span>commits</span>
+                </div>
+                <div>
+                  <strong>{{ formatNumber(period.files_changed) }}</strong>
+                  <span>files touched</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="activity-block">
+            <div class="coupling-heading">
+              <h3>Commit activity</h3>
+              <span>{{ activity.length }} months</span>
+            </div>
+            <div class="activity-bars" role="img" aria-label="Commits per month">
+              <span
+                v-for="point in activity"
+                :key="point.month"
+                class="activity-bar"
+                :class="{ recent: point.month >= '2025-03' }"
+                :style="{ height: `${Math.max(2, Math.round((point.commits / activityMax) * 100))}%` }"
+                :title="`${point.month}: ${point.commits} commits`"
+              ></span>
+            </div>
+            <div class="activity-axis">
+              <span>{{ activity[0]?.month }}</span>
+              <span>2025-03</span>
+              <span>{{ activity[activity.length - 1]?.month }}</span>
+            </div>
+          </div>
+
+          <div class="history-lists">
+            <div class="history-list-block">
+              <h3>Recent commits</h3>
+              <ul class="history-list">
+                <li v-for="commit in (props.result.history.recent_commits ?? [])" :key="commit.hash">
+                  <code>{{ commit.hash }}</code>
+                  <span>{{ commit.subject }}</span>
+                  <em>{{ commit.date }}</em>
+                </li>
+              </ul>
+            </div>
+            <div class="history-list-block">
+              <h3>Changes together</h3>
+              <svg
+                v-if="coChangeGraph.nodes.length > 0"
+                class="cochange-graph"
+                :viewBox="`0 0 ${coChangeGraph.width} ${coChangeGraph.height}`"
+                role="img"
+                aria-label="Co-change network"
+              >
+                <line
+                  v-for="link in coChangeGraph.links"
+                  :key="`${link.source.path}-${link.target.path}`"
+                  :x1="link.source.x"
+                  :y1="link.source.y"
+                  :x2="link.target.x"
+                  :y2="link.target.y"
+                  :stroke-width="Math.min(6, 1 + link.count / 6)"
+                  stroke="var(--accent)"
+                  stroke-opacity="0.5"
+                />
+                <g
+                  v-for="node in coChangeGraph.nodes"
+                  :key="node.path"
+                  class="cochange-node"
+                  @click="focusPath(node.path)"
+                >
+                  <title>{{ node.path }}</title>
+                  <circle :cx="node.x" :cy="node.y" r="9" :fill="nodeColor(node.path)" />
+                  <text :x="node.x" :y="node.y + 22" text-anchor="middle">{{ node.label }}</text>
+                </g>
+              </svg>
+              <p v-else class="lint-message">No repeated co-changes among current files.</p>
+            </div>
+          </div>
+
+          <div class="table-heading subheading">
+            <h3>Churn hotspots</h3>
+            <span>top 15 by commits · before/after {{ props.result.history.cutoff }}</span>
+          </div>
+          <div class="hotspot-bars">
+            <button
+              v-for="hotspot in (props.result.history.hotspots ?? []).slice(0, 15)"
+              :key="hotspot.path"
+              type="button"
+              class="hotspot-row"
+              :title="`${hotspot.path} · last change ${hotspot.last_changed}`"
+              @click="focusPath(hotspot.path)"
+            >
+              <span class="hotspot-label">{{ hotspot.path.split('/').pop() }}</span>
+              <span class="hotspot-path">{{ hotspot.path }}</span>
+              <span class="hotspot-track">
+                <span :style="{ width: `${(hotspot.commits / hotspotMax) * 100}%` }"></span>
+              </span>
+              <span class="hotspot-count">{{ formatNumber(hotspot.commits) }}</span>
+              <span class="trend" :class="hotspotTrend(hotspot)">{{ hotspotTrend(hotspot) }}</span>
+            </button>
+          </div>
+          <p v-if="props.result.history.hotspots_capped" class="hint">
+            Showing the top 100 hotspot files.
+          </p>
+        </template>
+      </div>
+
+      <div class="table-block">
+        <div class="table-heading">
+          <h2><span class="section-index">05</span>Languages</h2>
           <span>{{ formatNumber(props.result.languages.length) }}</span>
         </div>
         <div class="table-scroll">
@@ -125,7 +353,7 @@ function severityClass(severity: string): string {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2>Code smells</h2>
+          <h2><span class="section-index">06</span>Code smells</h2>
           <span v-if="props.result.lint.available">
             {{ formatNumber(props.result.lint.total) }} findings
           </span>
@@ -144,12 +372,15 @@ function severityClass(severity: string): string {
             No code-smell findings.
           </div>
           <template v-else>
-            <ul class="rule-chips">
-              <li v-for="rule in props.result.lint.rules" :key="rule.rule_id">
-                <code>{{ rule.rule_id }}</code>
-                <span>{{ formatNumber(rule.count) }}</span>
-              </li>
-            </ul>
+            <div class="rule-bars">
+              <div v-for="rule in props.result.lint.rules.slice(0, 10)" :key="rule.rule_id" class="rule-bar-row">
+                <code class="rule-bar-label">{{ rule.rule_id }}</code>
+                <span class="rule-bar-track">
+                  <span :style="{ width: `${(rule.count / maxLintRule) * 100}%` }"></span>
+                </span>
+                <span class="rule-bar-count">{{ formatNumber(rule.count) }}</span>
+              </div>
+            </div>
             <div class="table-scroll">
               <table>
                 <thead>
@@ -189,7 +420,7 @@ function severityClass(severity: string): string {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2>Largest parsed files</h2>
+          <h2><span class="section-index">07</span>Largest parsed files</h2>
           <span>by AST nodes</span>
         </div>
         <div class="table-scroll">

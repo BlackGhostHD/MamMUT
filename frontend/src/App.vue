@@ -20,15 +20,31 @@ type HistoryEntry = {
   result: AnalyzeResult
 }
 
-const HISTORY_KEY = 'mammut:history:v1'
+const HISTORY_KEY = 'mammut:history:v2'
 const MAX_HISTORY = 5
 const history = ref<HistoryEntry[]>(loadHistory())
 const numberFormat = new Intl.NumberFormat()
+const progressMemes = [
+  'Reading code so you don’t have to. You still should.',
+  'This is fine. *parses entire codebase*',
+  'Git blame is just archaeology with more caffeine.',
+  'The architecture is a graph. The graph is a vibe.',
+  'Semgrep has entered the chat.',
+  'We sent the AI only facts. It still asked for more context.',
+  'Coupling: it’s complicated.',
+  'Hotspots: where commits go to gossip.',
+  'If the graph looks like spaghetti, at least it’s colored spaghetti.',
+  'TODO: understand this codebase. FIXME: everything.',
+  'Measure twice. Refactor once. Ship anyway.',
+  'No code was harmed. Emotionally, maybe.',
+]
+const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
 })
 let eventSource: EventSource | null = null
+let memeTimer: ReturnType<typeof setInterval> | null = null
 
 function loadHistory(): HistoryEntry[] {
   try {
@@ -55,6 +71,8 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
     Array.isArray(analysis.files) &&
     Array.isArray(analysis.graph?.nodes) &&
     Array.isArray(analysis.graph?.edges) &&
+    Array.isArray(analysis.graph?.cycles) &&
+    Array.isArray(analysis.history?.activity) &&
     Array.isArray(analysis.lint?.findings)
   )
 }
@@ -116,9 +134,31 @@ function historyMeta(entry: HistoryEntry): string {
   return `${dateFormat.format(entry.timestamp)} · ${shortCommit(entry.result.commit)} · ${numberFormat.format(entry.result.files_parsed)} files · ${numberFormat.format(entry.result.lint.total)} smells`
 }
 
+const analysisSteps = [
+  { id: 'cloning', label: 'Clone repository', hint: 'Partial clone with full commit history' },
+  { id: 'scanning', label: 'Scan files', hint: 'Find supported source files' },
+  { id: 'parsing', label: 'Parse with tree-sitter', hint: 'Build ASTs and extract imports' },
+  { id: 'history', label: 'Analyze commit history', hint: 'Churn, co-change, before/after 2025-03-01' },
+  { id: 'linting', label: 'Run Semgrep rules', hint: 'Bundled code-smell checks' },
+  { id: 'graphing', label: 'Build dependency graph', hint: 'Louvain communities and coupling' },
+  { id: 'naming', label: 'Name communities with AI', hint: 'One model call over paths and symbols' },
+  { id: 'finalizing', label: 'Finalize report', hint: 'Rank findings and assemble evidence' },
+] as const
+
 const progressPercent = computed(() => {
-  if (!job.value || job.value.files_total === 0) return null
-  return Math.min(100, Math.round((job.value.files_done / job.value.files_total) * 100))
+  const current = job.value
+  if (!current) return null
+  if (current.state === 'parsing') {
+    if (current.files_total === 0) return null
+    return Math.min(100, Math.round((current.files_done / current.files_total) * 100))
+  }
+  if (current.state === 'complete') return 100
+  if (current.state === 'queued' || current.state === 'cloning' || current.state === 'scanning') {
+    return null
+  }
+  const index = analysisSteps.findIndex((step) => step.id === current.state)
+  if (index < 0) return null
+  return Math.round((index / analysisSteps.length) * 100)
 })
 
 const progressLabel = computed(() => {
@@ -134,14 +174,58 @@ const progressLabel = computed(() => {
       return `Parsing ${numberFormat.format(job.value.files_done)} / ${numberFormat.format(job.value.files_total)} files`
     case 'linting':
       return 'Running Semgrep code-smell rules…'
+    case 'history':
+      return 'Analyzing commit history…'
+    case 'graphing':
+      return 'Building dependency graph…'
+    case 'naming':
+      return 'Naming communities with AI…'
     case 'finalizing':
-      return 'Building graph and communities…'
+      return 'Finalizing report…'
     case 'complete':
       return 'Complete'
     default:
       return 'Starting analysis…'
   }
 })
+
+function stepStatus(id: string): 'done' | 'active' | 'pending' {
+  const state = job.value?.state
+  if (state === 'complete') return 'done'
+  if (!state || state === 'queued' || state === 'error') return 'pending'
+  const current = analysisSteps.findIndex((step) => step.id === state)
+  const step = analysisSteps.findIndex((entry) => entry.id === id)
+  if (current < 0 || step < 0) return 'pending'
+  if (current > step) return 'done'
+  if (current === step) return 'active'
+  return 'pending'
+}
+
+function stepDetail(id: string): string {
+  const current = job.value
+  if (!current) return ''
+  if (id === 'parsing') {
+    const count = current.files_total
+      ? `${numberFormat.format(current.files_done)} / ${numberFormat.format(current.files_total)} files`
+      : 'Parsing files'
+    return current.current_file ? `${count} · ${current.current_file}` : count
+  }
+  return analysisSteps.find((step) => step.id === id)?.hint ?? ''
+}
+
+function startMemes() {
+  if (memeTimer !== null) return
+  memeTimer = setInterval(() => {
+    memeIndex.value = (memeIndex.value + 1) % progressMemes.length
+  }, 4200)
+}
+
+function stopMemes() {
+  if (memeTimer !== null) {
+    clearInterval(memeTimer)
+    memeTimer = null
+  }
+}
 
 function stopStream() {
   eventSource?.close()
@@ -152,6 +236,7 @@ function fail(message: string) {
   errorMessage.value = message
   loading.value = false
   stopStream()
+  stopMemes()
 }
 
 async function analyze() {
@@ -163,6 +248,8 @@ async function analyze() {
   loading.value = true
   errorMessage.value = ''
   result.value = null
+  memeIndex.value = Math.floor(Math.random() * progressMemes.length)
+  startMemes()
 
   try {
     const { data, error, response } = await startAnalysis(url)
@@ -198,6 +285,7 @@ async function analyze() {
           return
         }
         stopStream()
+        stopMemes()
         return
       }
       if (update.state === 'error') {
@@ -217,7 +305,10 @@ async function analyze() {
   }
 }
 
-onBeforeUnmount(stopStream)
+onBeforeUnmount(() => {
+  stopStream()
+  stopMemes()
+})
 </script>
 
 <template>
@@ -249,7 +340,7 @@ onBeforeUnmount(stopStream)
           {{ loading ? 'Analyzing…' : 'Analyze repository' }}
         </button>
       </div>
-      <p class="hint">Public HTTP(S) URLs only. Clones are shallow and deleted after analysis.</p>
+      <p class="hint">Public HTTP(S) URLs only. Partial clone with commit history; deleted after analysis.</p>
     </form>
 
     <section v-if="history.length > 0" class="history">
@@ -269,9 +360,29 @@ onBeforeUnmount(stopStream)
 
     <div v-if="loading" class="progress-card" role="status" aria-live="polite">
       <div class="progress-heading">
-        <span>{{ progressLabel }}</span>
+        <span>Analysis steps</span>
         <span v-if="progressPercent !== null" class="progress-percent">{{ progressPercent }}%</span>
       </div>
+      <ol class="step-list">
+        <li
+          v-for="step in analysisSteps"
+          :key="step.id"
+          :class="`step-${stepStatus(step.id)}`"
+        >
+          <span class="step-icon">
+            <span v-if="stepStatus(step.id) === 'done'" class="step-check">✓</span>
+            <span v-else-if="stepStatus(step.id) === 'active'" class="step-spinner"></span>
+            <span v-else class="step-dot"></span>
+          </span>
+          <span class="step-body">
+            <span class="step-label">{{ step.label }}</span>
+            <span v-if="stepStatus(step.id) === 'active'" class="step-detail">
+              {{ stepDetail(step.id) }}
+            </span>
+          </span>
+        </li>
+      </ol>
+      <p class="progress-meme" aria-live="polite">{{ progressMemes[memeIndex] }}</p>
       <div class="progress-track" :class="{ indeterminate: progressPercent === null }">
         <div
           class="progress-fill"
@@ -284,10 +395,8 @@ onBeforeUnmount(stopStream)
         <span v-if="job && job.files_total">
           of {{ numberFormat.format(job.files_total) }} source files
         </span>
+        <span v-if="progressLabel">{{ progressLabel }}</span>
       </div>
-      <p v-if="job?.state === 'parsing' && job.current_file" class="progress-file">
-        <code>{{ job.current_file }}</code>
-      </p>
     </div>
 
     <p v-if="errorMessage" class="status error" role="alert">

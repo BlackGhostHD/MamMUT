@@ -84,10 +84,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analyze/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the model for an evidence-backed architecture review
+         * @description Generates a short assessment from deterministic analysis facts. No source text is sent.
+         */
+        post: operations["review-analysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AIReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example //schemas/AIReview.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            error?: string;
+            risks: components["schemas"]["ReviewRisk"][];
+            summary: string;
+        };
         AnalyzeInputBody: {
             /**
              * Format: uri
@@ -130,7 +162,18 @@ export interface components {
             /** @description Final analysis, present when state is complete */
             result?: components["schemas"]["Result"];
             /** @enum {string} */
-            state: "queued" | "cloning" | "scanning" | "parsing" | "linting" | "finalizing" | "complete" | "error";
+            state: "queued" | "cloning" | "scanning" | "parsing" | "history" | "linting" | "graphing" | "naming" | "finalizing" | "complete" | "error";
+        };
+        CoChange: {
+            /** Format: int64 */
+            count: number;
+            source: string;
+            target: string;
+        };
+        CommitInfo: {
+            date: string;
+            hash: string;
+            subject: string;
         };
         Community: {
             /**
@@ -152,6 +195,8 @@ export interface components {
             internal_edges: number;
             /** @description Directory-derived label for readability */
             label: string;
+            /** @description ai or heuristic */
+            naming_source: string;
             /** Format: int64 */
             size: number;
         };
@@ -230,6 +275,8 @@ export interface components {
         Graph: {
             /** @description Louvain communities, largest first */
             communities: components["schemas"]["Community"][];
+            /** @description Strongly connected import cycles */
+            cycles: components["schemas"]["ImportCycle"][];
             /** @description Resolved import edges */
             edges: components["schemas"]["GraphEdge"][];
             /**
@@ -242,6 +289,10 @@ export interface components {
              * @description Modularity Q of the detected communities
              */
             modularity: number;
+            /** @description AI naming failure, if configured but unsuccessful */
+            naming_error?: string;
+            /** @description ai or heuristic */
+            naming_source: string;
             /** @description Graph nodes, largest degree first */
             nodes: components["schemas"]["GraphNode"][];
             /**
@@ -295,6 +346,50 @@ export interface components {
             /** Format: int64 */
             out_degree: number;
             path: string;
+            /** @description Declaration names used for cluster naming */
+            symbols: string[];
+        };
+        HistoryReport: {
+            activity: components["schemas"]["MonthActivity"][];
+            after: components["schemas"]["Period"];
+            available: boolean;
+            before: components["schemas"]["Period"];
+            /** Format: int64 */
+            changed_files: number;
+            co_changes: components["schemas"]["CoChange"][];
+            cutoff: string;
+            error?: string;
+            first_commit?: string;
+            hotspots: components["schemas"]["Hotspot"][];
+            hotspots_capped: boolean;
+            last_commit?: string;
+            recent_commits: components["schemas"]["CommitInfo"][];
+            /** Format: int64 */
+            total_commits: number;
+        };
+        Hotspot: {
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            after: number;
+            /** Format: int64 */
+            before: number;
+            /**
+             * Format: int64
+             * @description Commit-touch churn proxy
+             */
+            churn: number;
+            /** Format: int64 */
+            commits: number;
+            /** Format: int64 */
+            deletions: number;
+            last_changed?: string;
+            path: string;
+        };
+        ImportCycle: {
+            files: string[];
+            /** Format: int64 */
+            size: number;
         };
         JobStartBody: {
             /**
@@ -335,6 +430,22 @@ export interface components {
             name: string;
             /** Format: int64 */
             nodes: number;
+        };
+        MonthActivity: {
+            /** Format: int64 */
+            commits: number;
+            month: string;
+        };
+        Period: {
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            commits: number;
+            /** Format: int64 */
+            deletions: number;
+            /** Format: int64 */
+            files_changed: number;
+            label: string;
         };
         Report: {
             /** @description Whether the Semgrep CLI was found */
@@ -391,6 +502,8 @@ export interface components {
             files_visited: number;
             /** @description File-level import graph with Louvain communities and coupling metrics */
             graph: components["schemas"]["Graph"];
+            /** @description Commit history, hotspots, and co-change coupling */
+            history: components["schemas"]["HistoryReport"];
             /** @description Per-language totals, sorted by lines */
             languages: components["schemas"]["LanguageStats"][];
             /** @description Semgrep code-smell findings */
@@ -412,6 +525,56 @@ export interface components {
              * @description Tree-sitter nodes across parsed files
              */
             total_nodes: number;
+        };
+        ReviewCluster: {
+            /** Format: double */
+            cohesion: number;
+            /** Format: int64 */
+            external_edges: number;
+            label: string;
+            /** Format: int64 */
+            size: number;
+        };
+        ReviewFacts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example //schemas/ReviewFacts.json
+             */
+            readonly $schema?: string;
+            commit: string;
+            communities: components["schemas"]["ReviewCluster"][] | null;
+            cycles: (string[] | null)[] | null;
+            /** Format: int64 */
+            error_nodes: number;
+            /** Format: int64 */
+            files_parsed: number;
+            hotspots: components["schemas"]["ReviewHotspot"][] | null;
+            languages: string[] | null;
+            lint_rules: components["schemas"]["ReviewRule"][] | null;
+            repo_url: string;
+            /** Format: int64 */
+            total_lines: number;
+        };
+        ReviewHotspot: {
+            /** Format: int64 */
+            after: number;
+            /** Format: int64 */
+            before: number;
+            /** Format: int64 */
+            commits: number;
+            path: string;
+        };
+        ReviewRisk: {
+            evidence: string;
+            paths: string[];
+            title: string;
+        };
+        ReviewRule: {
+            /** Format: int64 */
+            count: number;
+            rule_id: string;
+            severity: string;
         };
         RuleCount: {
             /** Format: int64 */
@@ -557,6 +720,39 @@ export interface operations {
                         /** @description The retry time in milliseconds. */
                         retry?: number;
                     }[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewFacts"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReview"];
                 };
             };
             /** @description Error */

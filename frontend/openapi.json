@@ -1,6 +1,41 @@
 {
   "components": {
     "schemas": {
+      "AIReview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/AIReview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRisk"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "summary",
+          "risks"
+        ],
+        "type": "object"
+      },
       "AnalyzeInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -77,7 +112,10 @@
               "cloning",
               "scanning",
               "parsing",
+              "history",
               "linting",
+              "graphing",
+              "naming",
               "finalizing",
               "complete",
               "error"
@@ -92,6 +130,47 @@
           "files_done",
           "files_parsed",
           "files_skipped"
+        ],
+        "type": "object"
+      },
+      "CoChange": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "count"
+        ],
+        "type": "object"
+      },
+      "CommitInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hash",
+          "date",
+          "subject"
         ],
         "type": "object"
       },
@@ -121,6 +200,10 @@
             "description": "Directory-derived label for readability",
             "type": "string"
           },
+          "naming_source": {
+            "description": "ai or heuristic",
+            "type": "string"
+          },
           "size": {
             "format": "int64",
             "type": "integer"
@@ -132,7 +215,8 @@
           "size",
           "internal_edges",
           "external_edges",
-          "cohesion"
+          "cohesion",
+          "naming_source"
         ],
         "type": "object"
       },
@@ -303,6 +387,13 @@
             },
             "type": "array"
           },
+          "cycles": {
+            "description": "Strongly connected import cycles",
+            "items": {
+              "$ref": "#/components/schemas/ImportCycle"
+            },
+            "type": "array"
+          },
           "edges": {
             "description": "Resolved import edges",
             "items": {
@@ -319,6 +410,14 @@
             "description": "Modularity Q of the detected communities",
             "format": "double",
             "type": "number"
+          },
+          "naming_error": {
+            "description": "AI naming failure, if configured but unsuccessful",
+            "type": "string"
+          },
+          "naming_source": {
+            "description": "ai or heuristic",
+            "type": "string"
           },
           "nodes": {
             "description": "Graph nodes, largest degree first",
@@ -345,12 +444,14 @@
         "required": [
           "nodes",
           "edges",
+          "cycles",
           "communities",
           "modularity",
           "truncated",
           "total_nodes",
           "isolated_nodes",
-          "total_edges"
+          "total_edges",
+          "naming_source"
         ],
         "type": "object"
       },
@@ -427,6 +528,13 @@
           },
           "path": {
             "type": "string"
+          },
+          "symbols": {
+            "description": "Declaration names used for cluster naming",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -440,7 +548,149 @@
           "in_degree",
           "out_degree",
           "degree",
-          "community"
+          "community",
+          "symbols"
+        ],
+        "type": "object"
+      },
+      "HistoryReport": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/MonthActivity"
+            },
+            "type": "array"
+          },
+          "after": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "before": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "changed_files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "co_changes": {
+            "items": {
+              "$ref": "#/components/schemas/CoChange"
+            },
+            "type": "array"
+          },
+          "cutoff": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "first_commit": {
+            "type": "string"
+          },
+          "hotspots": {
+            "items": {
+              "$ref": "#/components/schemas/Hotspot"
+            },
+            "type": "array"
+          },
+          "hotspots_capped": {
+            "type": "boolean"
+          },
+          "last_commit": {
+            "type": "string"
+          },
+          "recent_commits": {
+            "items": {
+              "$ref": "#/components/schemas/CommitInfo"
+            },
+            "type": "array"
+          },
+          "total_commits": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "cutoff",
+          "total_commits",
+          "changed_files",
+          "before",
+          "after",
+          "hotspots",
+          "co_changes",
+          "recent_commits",
+          "activity",
+          "hotspots_capped"
+        ],
+        "type": "object"
+      },
+      "Hotspot": {
+        "additionalProperties": false,
+        "properties": {
+          "additions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "churn": {
+            "description": "Commit-touch churn proxy",
+            "format": "int64",
+            "type": "integer"
+          },
+          "commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deletions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_changed": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "commits",
+          "additions",
+          "deletions",
+          "churn",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "ImportCycle": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "size"
         ],
         "type": "object"
       },
@@ -532,6 +782,55 @@
           "bytes",
           "nodes",
           "error_nodes"
+        ],
+        "type": "object"
+      },
+      "MonthActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "commits"
+        ],
+        "type": "object"
+      },
+      "Period": {
+        "additionalProperties": false,
+        "properties": {
+          "additions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deletions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "commits",
+          "files_changed",
+          "additions",
+          "deletions"
         ],
         "type": "object"
       },
@@ -633,6 +932,10 @@
             "$ref": "#/components/schemas/Graph",
             "description": "File-level import graph with Louvain communities and coupling metrics"
           },
+          "history": {
+            "$ref": "#/components/schemas/HistoryReport",
+            "description": "Commit history, hotspots, and co-change coupling"
+          },
           "languages": {
             "description": "Per-language totals, sorted by lines",
             "items": {
@@ -678,8 +981,203 @@
           "files",
           "file_list_truncated",
           "lint",
+          "history",
           "graph",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "ReviewCluster": {
+        "additionalProperties": false,
+        "properties": {
+          "cohesion": {
+            "format": "double",
+            "type": "number"
+          },
+          "external_edges": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "size",
+          "cohesion",
+          "external_edges"
+        ],
+        "type": "object"
+      },
+      "ReviewFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/ReviewFacts.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCluster"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cycles": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "error_nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_parsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hotspots": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewHotspot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "lint_rules": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRule"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repo_url": {
+            "type": "string"
+          },
+          "total_lines": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repo_url",
+          "commit",
+          "files_parsed",
+          "total_lines",
+          "error_nodes",
+          "languages",
+          "lint_rules",
+          "hotspots",
+          "communities",
+          "cycles"
+        ],
+        "type": "object"
+      },
+      "ReviewHotspot": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "before": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "commits",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "ReviewRisk": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "evidence",
+          "paths"
+        ],
+        "type": "object"
+      },
+      "ReviewRule": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "count",
+          "severity"
         ],
         "type": "object"
       },
@@ -922,6 +1420,48 @@
           }
         },
         "summary": "Stream analysis job progress",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/api/analyze/review": {
+      "post": {
+        "description": "Generates a short assessment from deterministic analysis facts. No source text is sent.",
+        "operationId": "review-analysis",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewFacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask the model for an evidence-backed architecture review",
         "tags": [
           "analysis"
         ]

@@ -1,0 +1,351 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import {
+  requestAIReview,
+  type AIReview,
+  type AnalyzeResult,
+  type ReviewFacts,
+} from '../api/client'
+
+const props = defineProps<{
+  result: AnalyzeResult
+}>()
+
+const emit = defineEmits<{
+  selectPath: [path: string]
+}>()
+
+const review = ref<AIReview | null>(null)
+const loading = ref(false)
+const errorMessage = ref('')
+
+function buildFacts(): ReviewFacts {
+  const result = props.result
+  return {
+    repo_url: result.repo_url,
+    commit: result.commit,
+    files_parsed: result.files_parsed,
+    total_lines: result.total_lines,
+    error_nodes: result.error_nodes,
+    languages: result.languages.slice(0, 5).map((language) => language.name),
+    lint_rules: result.lint.rules.slice(0, 5).map((rule) => ({
+      rule_id: rule.rule_id,
+      count: rule.count,
+      severity: rule.severity,
+    })),
+    hotspots: result.history.hotspots.slice(0, 3).map((hotspot) => ({
+      path: hotspot.path,
+      commits: hotspot.commits,
+      before: hotspot.before,
+      after: hotspot.after,
+    })),
+    communities: result.graph.communities.slice(0, 4).map((community) => ({
+      label: community.label,
+      size: community.size,
+      cohesion: community.cohesion,
+      external_edges: community.external_edges,
+    })),
+    cycles: (result.graph.cycles ?? []).slice(0, 3).map((cycle) => cycle.files),
+  }
+}
+
+async function runReview() {
+  if (loading.value) return
+  loading.value = true
+  errorMessage.value = ''
+  review.value = null
+  try {
+    const { data, error, response } = await requestAIReview(buildFacts())
+    if (error || !data) {
+      errorMessage.value =
+        error?.detail ?? error?.title ?? `AI review failed (${response.status}).`
+      return
+    }
+    review.value = data
+    if (data.error) {
+      errorMessage.value = data.error
+    }
+  } catch (cause) {
+    errorMessage.value = cause instanceof Error ? cause.message : 'AI review failed.'
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="ai-review" aria-labelledby="ai-review-heading">
+    <header class="ai-heading">
+      <div>
+        <p class="ai-eyebrow">LLM judge</p>
+        <h2 id="ai-review-heading"><span class="section-index">02</span>Architecture assessment</h2>
+        <p class="ai-subtitle">
+          On demand. Built only from the deterministic facts: cycles, coupling, hotspots, and lint
+          counts. No source text is sent.
+        </p>
+      </div>
+      <button type="button" class="ai-button" :disabled="loading" @click="runReview">
+        {{ loading ? 'Assessing…' : review ? 'Re-run assessment' : 'Ask the model' }}
+      </button>
+    </header>
+
+    <div v-if="loading" class="ai-loading" role="status">
+      <span class="ai-spinner"></span>
+      Reviewing the evidence with deepseek-v4-flash-0731…
+    </div>
+
+    <p v-else-if="errorMessage" class="ai-error" role="alert">{{ errorMessage }}</p>
+
+    <template v-else-if="review">
+      <p class="ai-summary">{{ review.summary }}</p>
+      <div v-if="review.risks.length > 0" class="ai-risks">
+        <article v-for="(risk, index) in review.risks" :key="`${risk.title}-${index}`" class="ai-risk">
+          <span class="risk-bar"></span>
+          <div class="risk-body">
+            <h3><span class="risk-index">{{ index + 1 }}</span>{{ risk.title }}</h3>
+            <p>{{ risk.evidence }}</p>
+            <div v-if="risk.paths.length > 0" class="risk-paths">
+              <button
+                v-for="path in risk.paths"
+                :key="path"
+                type="button"
+                class="path-chip"
+                :title="path"
+                @click="emit('selectPath', path)"
+              >
+                {{ path }}
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+      <p class="ai-note">Model-generated interpretation. Verify against the cited evidence.</p>
+    </template>
+
+    <div v-else class="ai-idle">
+      <span class="ai-idle-mark">AI</span>
+      <p>Ask for a short evidence-backed judgment of the architecture.</p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.ai-review {
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.ai-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-eyebrow {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ai-heading h2 {
+  margin: 0;
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.section-index {
+  margin-right: 8px;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  vertical-align: 2px;
+}
+
+.ai-subtitle {
+  max-width: 70ch;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-button {
+  flex: none;
+  padding: 9px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fbf8f2;
+}
+
+.ai-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.ai-loading,
+.ai-idle,
+.ai-error {
+  padding: 18px 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-error {
+  color: var(--error);
+}
+
+.ai-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ai-summary {
+  max-width: 90ch;
+  margin: 0;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.ai-risks {
+  display: grid;
+  gap: 10px;
+  padding: 0 20px 4px;
+}
+
+.ai-risk {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.risk-bar {
+  flex: none;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--warning);
+}
+
+.risk-body {
+  min-width: 0;
+}
+
+.risk-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.risk-index {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--warning);
+  color: #3b3324;
+  font-size: 10px;
+}
+
+.risk-body p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.risk-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.path-chip {
+  max-width: 360px;
+  overflow: hidden;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.path-chip:hover {
+  border-color: var(--accent);
+}
+
+.ai-note {
+  margin: 12px 20px 18px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ai-idle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-idle p {
+  margin: 0;
+}
+
+.ai-idle-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+</style>

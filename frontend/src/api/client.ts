@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch'
-import type { paths } from './schema'
+import type { components, paths } from './schema'
 
 export const api = createClient<paths>({ baseUrl: '' })
 
@@ -14,6 +14,15 @@ export type Community = CodeGraph['communities'][number]
 export type LintReport = AnalyzeResult['lint']
 export type LintFinding = LintReport['findings'][number]
 export type LintRuleCount = LintReport['rules'][number]
+export type HistoryReport = AnalyzeResult['history']
+export type Hotspot = HistoryReport['hotspots'][number]
+export type CoChange = HistoryReport['co_changes'][number]
+export type AIReview = components['schemas']['AIReview']
+export type ReviewFacts = components['schemas']['ReviewFacts']
+
+export function requestAIReview(facts: ReviewFacts) {
+  return api.POST('/api/analyze/review', { body: facts })
+}
 
 export type AnalyzeJob =
   paths['/api/analyze/jobs/{id}']['get']['responses'][200]['content']['application/json']

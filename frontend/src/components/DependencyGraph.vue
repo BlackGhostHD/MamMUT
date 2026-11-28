@@ -1,31 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import cytoscape, { type Core } from 'cytoscape'
-import {
-  forceCenter,
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type Simulation,
-  type SimulationLinkDatum,
-  type SimulationNodeDatum,
-} from 'd3-force'
 import type { CodeGraph, Community, GraphEdge, GraphNode } from '../api/client'
-
-type SimulationGraphNode = SimulationNodeDatum & {
-  id: string
-  size: number
-}
-
-type SimulationGraphLink = SimulationLinkDatum<SimulationGraphNode> & {
-  weight: number
-}
+import { communityColor } from '../colors'
 
 const props = defineProps<{
   graph: CodeGraph
+  focusPath?: string
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
@@ -34,8 +15,7 @@ const selectedLanguages = ref<string[]>([])
 const numberFormat = new Intl.NumberFormat()
 let cy: Core | null = null
 let resizeObserver: ResizeObserver | null = null
-let simulation: Simulation<SimulationGraphNode, SimulationGraphLink> | null = null
-const simulationNodes = new Map<string, SimulationGraphNode>()
+let pendingFocusPath: string | null = null
 
 const languages = computed(() => {
   const counts = new Map<string, number>()
@@ -108,10 +88,6 @@ const maxDegree = computed(() =>
 )
 const allLanguagesSelected = computed(
   () => selectedLanguages.value.length === languages.value.length,
-)
-const visibleCommunities = computed(() => displayGraph.value.communities.slice(0, 10))
-const extraCommunities = computed(() =>
-  Math.max(0, displayGraph.value.communities.length - visibleCommunities.value.length),
 )
 
 function filterCommunities(
@@ -204,11 +180,6 @@ function filteredModularity(nodes: GraphNode[], edges: GraphEdge[]): number {
   return modularity
 }
 
-function communityColor(community: number): string {
-  const hue = (community * 137.508) % 360
-  return `hsl(${hue.toFixed(1)}, 62%, 62%)`
-}
-
 function communityLabel(community: number): string {
   return displayGraph.value.communities.find((entry) => entry.id === community)?.label ?? 'Unknown'
 }
@@ -234,18 +205,25 @@ function fitGraph() {
   cy?.fit(undefined, 40)
 }
 
-function applySimulationPositions() {
+function focusNode(path: string) {
+  pendingFocusPath = path
   if (!cy) return
-  const current = cy
-  current.batch(() => {
-    for (const node of simulationNodes.values()) {
-      if (node.x == null || node.y == null) continue
-      const element = current.getElementById(node.id)
-      if (element.nonempty()) {
-        element.position({ x: node.x, y: node.y })
-      }
-    }
-  })
+  if (!displayGraph.value.nodes.some((node) => node.id === path)) {
+    if (!allLanguagesSelected.value) selectAllLanguages()
+    return
+  }
+  const node = cy.getElementById(path)
+  if (node.empty()) return
+  cy.elements().removeClass('faded')
+  cy.elements().unselect()
+  node.select()
+  cy.elements().difference(node.closedNeighborhood()).addClass('faded')
+  selected.value = displayGraph.value.nodes.find((entry) => entry.id === path) ?? null
+  cy.animate(
+    { center: { eles: node }, zoom: Math.max(cy.zoom(), 0.9) },
+    { duration: 250 },
+  )
+  pendingFocusPath = null
 }
 
 let zoomFrame: number | null = null
@@ -274,9 +252,6 @@ function updateEdgeWidths(force = false) {
 
 function destroyGraph() {
   selected.value = null
-  simulation?.stop()
-  simulation = null
-  simulationNodes.clear()
   if (zoomFrame !== null) {
     cancelAnimationFrame(zoomFrame)
     zoomFrame = null
@@ -297,40 +272,17 @@ async function renderGraph() {
   await nextTick()
   if (!container.value) return
   const graph = displayGraph.value
-  const width = container.value.clientWidth || 960
-  const height = container.value.clientHeight || 560
-  const nodeCount = Math.max(1, graph.nodes.length)
-  const initialNodes: SimulationGraphNode[] = graph.nodes.map((node, index) => {
-    const angle = (index / nodeCount) * Math.PI * 2
-    const radius = Math.min(width, height) * 0.3
-    return {
-      id: node.id,
-      size: nodeSize(node.degree),
-      x: width / 2 + Math.cos(angle) * radius,
-      y: height / 2 + Math.sin(angle) * radius,
-    }
-  })
-  for (const node of initialNodes) simulationNodes.set(node.id, node)
-  const links: SimulationGraphLink[] = graph.edges.map((edge) => ({
-    source: edge.source,
-    target: edge.target,
-    weight: edge.weight,
-  }))
 
   const elements = [
-    ...graph.nodes.map((node) => {
-      const simulationNode = simulationNodes.get(node.id)
-      return {
-        data: {
-          id: node.id,
-          label: node.label,
-          degree: node.degree,
-          size: nodeSize(node.degree),
-          color: communityColor(node.community),
-        },
-        position: { x: simulationNode?.x ?? 0, y: simulationNode?.y ?? 0 },
-      }
-    }),
+    ...graph.nodes.map((node) => ({
+      data: {
+        id: node.id,
+        label: node.label,
+        degree: node.degree,
+        size: nodeSize(node.degree),
+        color: communityColor(node.community),
+      },
+    })),
     ...graph.edges.map((edge, index) => ({
       data: {
         id: `edge-${index}`,
@@ -353,11 +305,11 @@ async function renderGraph() {
         style: {
           'background-color': 'data(color)',
           'border-width': 1,
-          'border-color': '#0b0e14',
+          'border-color': '#f8f4ec',
           width: 'data(size)',
           height: 'data(size)',
           label: 'data(label)',
-          color: '#c9d2e3',
+          color: '#3b3f42',
           'font-size': 8,
           'text-valign': 'bottom',
           'text-halign': 'center',
@@ -365,7 +317,7 @@ async function renderGraph() {
           'text-max-width': '96px',
           'text-wrap': 'ellipsis',
           'min-zoomed-font-size': 11,
-          'text-background-color': '#0b0e14',
+          'text-background-color': '#f8f4ec',
           'text-background-opacity': 0.72,
           'text-background-padding': '2px',
           'text-background-shape': 'roundrectangle',
@@ -375,95 +327,62 @@ async function renderGraph() {
         selector: 'node:selected',
         style: {
           'border-width': 3,
-          'border-color': '#e8ecf4',
+          'border-color': '#2f3437',
+        },
+      },
+      {
+        selector: '.faded',
+        style: {
+          opacity: 0.12,
         },
       },
       {
         selector: 'edge',
         style: {
           width: 2.2,
-          'line-color': '#8299bf',
-          'target-arrow-color': '#8299bf',
+          'line-color': '#8d948f',
+          'target-arrow-color': '#8d948f',
           'target-arrow-shape': 'triangle',
           'arrow-scale': 0.9,
           'curve-style': 'bezier',
           'line-cap': 'round',
-          opacity: 0.86,
+          opacity: 0.62,
         },
       },
     ],
     layout: {
-      name: 'preset',
-      fit: false,
+      name: 'concentric',
+      fit: true,
+      padding: 50,
+      concentric: (node) => Number(node.data('degree')) + 1,
+      levelWidth: () => 3,
+      minNodeSpacing: 20,
     },
   })
 
-  simulation = forceSimulation<SimulationGraphNode>(initialNodes)
-    .force(
-      'link',
-      forceLink<SimulationGraphNode, SimulationGraphLink>(links)
-        .id((node) => node.id)
-        .distance((link) => 70 + 30 / Math.max(1, link.weight))
-        .strength(0.35),
-    )
-    .force(
-      'charge',
-      forceManyBody<SimulationGraphNode>()
-        .strength((node) => -120 - node.size * 10)
-        .distanceMax(700),
-    )
-    .force(
-      'collide',
-      forceCollide<SimulationGraphNode>()
-        .radius((node) => node.size / 2 + 8)
-        .iterations(1),
-    )
-    .force('center', forceCenter(width / 2, height / 2))
-    .force('x', forceX<SimulationGraphNode>(width / 2).strength(0.03))
-    .force('y', forceY<SimulationGraphNode>(height / 2).strength(0.03))
-    .alphaDecay(0.035)
-    .velocityDecay(0.36)
-    .stop()
-  for (let tick = 0; tick < 180; tick++) {
-    simulation.tick()
-  }
-  simulation.on('tick', applySimulationPositions)
-  applySimulationPositions()
-  cy.fit(undefined, 50)
-  updateEdgeWidths(true)
+  cy.one('layoutstop', () => {
+    lastEdgeZoom = -1
+    updateEdgeWidths(true)
+    if (pendingFocusPath) {
+      const path = pendingFocusPath
+      pendingFocusPath = null
+      focusNode(path)
+    }
+  })
 
   cy.on('tap', 'node', (event) => {
     const node = displayGraph.value.nodes.find((entry) => entry.id === event.target.id())
     selected.value = node ?? null
+    cy?.elements().removeClass('faded')
+    event.target.select()
+    cy?.elements().difference(event.target.closedNeighborhood()).addClass('faded')
   })
   cy.on('tap', (event) => {
     if (event.target === cy) {
       selected.value = null
+      cy?.elements().removeClass('faded')
+      cy?.elements().unselect()
     }
-  })
-  cy.on('grab', 'node', (event) => {
-    const node = simulationNodes.get(event.target.id())
-    if (!node) return
-    const position = event.target.position()
-    node.x = position.x
-    node.y = position.y
-    node.fx = position.x
-    node.fy = position.y
-    simulation?.alpha(0.45).alphaTarget(0.25).restart()
-  })
-  cy.on('drag', 'node', (event) => {
-    const node = simulationNodes.get(event.target.id())
-    if (!node) return
-    const position = event.target.position()
-    node.fx = position.x
-    node.fy = position.y
-  })
-  cy.on('free', 'node', (event) => {
-    const node = simulationNodes.get(event.target.id())
-    if (!node) return
-    node.fx = null
-    node.fy = null
-    simulation?.alphaTarget(0)
   })
   cy.on('zoom', scheduleEdgeWidths)
   lastEdgeZoom = -1
@@ -475,6 +394,7 @@ async function renderGraph() {
 
 onMounted(renderGraph)
 watch(() => props.graph, resetLanguageFilter)
+watch(() => props.focusPath, (path) => { if (path) focusNode(path) })
 watch(displayGraph, renderGraph, { flush: 'post' })
 onBeforeUnmount(destroyGraph)
 </script>
@@ -483,11 +403,11 @@ onBeforeUnmount(destroyGraph)
   <section class="graph-block">
     <div class="graph-heading">
       <div>
-        <h2>Architecture graph</h2>
+        <h2><span class="section-index">03</span>Architecture graph</h2>
         <p>
           Arrows point from importer to imported file. Node size grows with connections. Color
-          marks a Louvain community detected from the import topology; labels use its common
-          directory. Drag a node to pull its neighbors. Zoom in for file names; select a node for
+          marks a Louvain community detected from the import topology; labels are AI-named when
+          configured, otherwise directory-derived. Zoom in for file names; select a node for
           coupling details.
         </p>
       </div>
@@ -566,6 +486,10 @@ onBeforeUnmount(destroyGraph)
               <dt>Community</dt>
               <dd>{{ communityLabel(selected.community) }}</dd>
             </div>
+            <div v-if="selected.symbols.length > 0">
+              <dt>Symbols</dt>
+              <dd>{{ selected.symbols.slice(0, 4).join(', ') }}</dd>
+            </div>
             <div>
               <dt>Instability</dt>
               <dd>
@@ -578,25 +502,67 @@ onBeforeUnmount(destroyGraph)
       </div>
 
       <div class="graph-footer">
-        <ul class="graph-legend">
-          <li
-            v-for="community in visibleCommunities"
-            :key="community.id"
-            :title="`${community.internal_edges} internal / ${community.external_edges} external edges`"
-          >
-            <span class="swatch" :style="{ backgroundColor: communityColor(community.id) }"></span>
-            <span>{{ community.label }}</span>
-            <em>{{ community.size }}</em>
-            <span class="cohesion">{{ formatPercent(community.cohesion) }}</span>
-          </li>
-          <li v-if="extraCommunities > 0">
-            <span class="swatch swatch-other"></span>
-            <span>{{ extraCommunities }} more communities</span>
-          </li>
-        </ul>
+        <div class="coupling-heading">
+          <h3>Communities &amp; coupling</h3>
+          <span>
+            {{ displayGraph.naming_source === 'ai' ? 'AI-named' : 'heuristic names' }} · internal /
+            external import edges · cohesion
+          </span>
+        </div>
+        <div class="community-scroll">
+          <table class="community-table">
+            <thead>
+              <tr>
+                <th scope="col">Community</th>
+                <th scope="col" class="numeric">Files</th>
+                <th scope="col" class="numeric">Internal</th>
+                <th scope="col" class="numeric">External</th>
+                <th scope="col">Cohesion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="community in displayGraph.communities" :key="community.id">
+                <td>
+                  <span
+                    class="swatch"
+                    :style="{ backgroundColor: communityColor(community.id) }"
+                  ></span>
+                  <span>{{ community.label }}</span>
+                  <span v-if="community.naming_source === 'ai'" class="ai-badge">AI</span>
+                </td>
+                <td class="numeric">{{ formatNumber(community.size) }}</td>
+                <td class="numeric">{{ formatNumber(community.internal_edges) }}</td>
+                <td class="numeric">{{ formatNumber(community.external_edges) }}</td>
+                <td class="cohesion-cell">
+                  <span class="cohesion-bar">
+                    <span
+                      :style="{ width: `${Math.max(0, Math.min(100, community.cohesion * 100))}%` }"
+                    ></span>
+                  </span>
+                  <span>{{ formatPercent(community.cohesion) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="displayGraph.cycles.length > 0" class="cycle-block">
+          <div class="coupling-heading">
+            <h3>Import cycles</h3>
+            <span>{{ displayGraph.cycles.length }} strongly connected groups</span>
+          </div>
+          <ul class="cycle-list">
+            <li v-for="cycle in displayGraph.cycles" :key="cycle.files.join('|')">
+              <span class="cycle-size">{{ cycle.size }}</span>
+              <code class="cycle-paths">{{ cycle.files.join(' ↔ ') }}</code>
+            </li>
+          </ul>
+        </div>
         <p class="graph-metrics">
           Modularity Q {{ displayGraph.modularity.toFixed(3) }} · {{ displayGraph.communities.length }} communities ·
           {{ displayGraph.edges.length }} edges
+        </p>
+        <p v-if="displayGraph.naming_error" class="graph-note">
+          AI naming failed: {{ displayGraph.naming_error }}
         </p>
         <p v-if="displayGraph.edges.length === 0" class="graph-note">
           No import relationships were resolved for the selected languages.
