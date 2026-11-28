@@ -26,6 +26,8 @@ interface QualityItem {
   evidence: string
   path?: string
   location?: string
+  sourceLine?: number
+  sourceEndLine?: number
 }
 
 const MAX_FIX_FIRST = 8
@@ -87,12 +89,13 @@ const numberFormat = new Intl.NumberFormat()
 
 function sourceHref(item?: QualityItem): string | null {
   if (!item?.path) return null
-  const line = item.location?.match(/:(\d+)$/)?.[1]
+  const locationLine = item.location?.match(/:(\d+)(?:-(\d+))?$/)?.[1]
   return sourceUrl(
     props.result.repo_url,
     props.result.commit,
     item.path,
-    line ? Number(line) : undefined,
+    item.sourceLine ?? (locationLine ? Number(locationLine) : undefined),
+    item.sourceEndLine,
   )
 }
 
@@ -343,7 +346,12 @@ const allCandidates = computed<QualityItem[]>(() => {
         ? `${finding.message} (${finding.category})`
         : finding.message,
       path: finding.path,
-      location: `${finding.path}:${line}`,
+      location:
+        finding.end_line > line
+          ? `${finding.path}:${line}-${finding.end_line}`
+          : `${finding.path}:${line}`,
+      sourceLine: line,
+      sourceEndLine: finding.end_line > line ? finding.end_line : undefined,
     })
   }
 

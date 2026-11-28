@@ -669,6 +669,21 @@ onBeforeUnmount(() => {
       <p class="hint">Public HTTP(S) URLs only. Partial clone with commit history; deleted after analysis.</p>
     </form>
 
+    <section v-if="history.length > 0" class="history">
+      <div class="history-heading">
+        <h2>Recent analyses</h2>
+        <button type="button" class="ghost-button" @click="clearHistory">Clear</button>
+      </div>
+      <ul class="history-list">
+        <li v-for="entry in history" :key="entry.id">
+          <button type="button" class="history-item" @click="openHistory(entry)">
+            <span class="history-repo">{{ entry.result.repo_url }}</span>
+            <span class="history-meta">{{ historyMeta(entry) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
     <div v-if="loading" class="progress-card" role="status" aria-live="polite">
       <div class="progress-heading">
         <span>Analysis steps</span>
@@ -746,21 +761,6 @@ onBeforeUnmount(() => {
       </section>
     </aside>
 
-    <section v-if="history.length > 0" class="history">
-      <div class="history-heading">
-        <h2>Recent analyses</h2>
-        <button type="button" class="ghost-button" @click="clearHistory">Clear</button>
-      </div>
-      <ul class="history-list">
-        <li v-for="entry in history" :key="entry.id">
-          <button type="button" class="history-item" @click="openHistory(entry)">
-            <span class="history-repo">{{ entry.result.repo_url }}</span>
-            <span class="history-meta">{{ historyMeta(entry) }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
-
     <section v-if="view === 'start' && !loading" class="welcome-panel" aria-label="What MamMUT reports">
       <div class="welcome-heading welcome-heading-logo">
         <div class="welcome-emblem-frame">
@@ -768,8 +768,8 @@ onBeforeUnmount(() => {
             class="welcome-emblem"
             src="/mammut-logo.svg"
             alt="MamMUT otter and mammoth emblem"
-            width="360"
-            height="330"
+            width="300"
+            height="360"
           />
         </div>
         <div class="welcome-emblem-copy">

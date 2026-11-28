@@ -199,8 +199,13 @@ function formatNumber(value: number): string {
   return numberFormat.format(value)
 }
 
-function sourceHref(path?: string, line?: number): string | null {
-  return path ? sourceUrl(props.result.repo_url, props.result.commit, path, line) : null
+function sourceHref(path?: string, line?: number, endLine?: number): string | null {
+  return path ? sourceUrl(props.result.repo_url, props.result.commit, path, line, endLine) : null
+}
+
+function findingLocation(finding: AnalyzeResult['lint']['findings'][number]): string {
+  const start = finding.start_line > 0 ? finding.start_line : 1
+  return finding.end_line > start ? `${finding.path}:${start}-${finding.end_line}` : `${finding.path}:${start}`
 }
 
 function formatBytes(value: number): string {
@@ -609,13 +614,13 @@ function severityClass(severity: string): string {
                     <td class="smell-rule"><code>{{ finding.rule_id }}</code></td>
                     <td class="lint-location smell-location">
                       <a
-                        v-if="sourceHref(finding.path, finding.start_line)"
-                        :href="sourceHref(finding.path, finding.start_line) ?? undefined"
+                        v-if="sourceHref(finding.path, finding.start_line, finding.end_line)"
+                        :href="sourceHref(finding.path, finding.start_line, finding.end_line) ?? undefined"
                         target="_blank"
                         rel="noreferrer"
                         class="source-inline"
-                      ><code>{{ finding.path }}:{{ finding.start_line }}</code></a>
-                      <code v-else>{{ finding.path }}:{{ finding.start_line }}</code>
+                      ><code>{{ findingLocation(finding) }}</code></a>
+                      <code v-else>{{ findingLocation(finding) }}</code>
                     </td>
                     <td class="lint-message-cell smell-message">{{ finding.message }}</td>
                   </tr>
