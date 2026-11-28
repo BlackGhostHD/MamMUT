@@ -416,10 +416,6 @@ function demoJob(state: string, total: number, done = total, currentFile = ''): 
   } as AnalyzeJob
 }
 
-function startArtemisDemo() {
-  void startDemo('artemis')
-}
-
 async function startDemo(slug: string) {
   if (loading.value) return
   const selected = demoRepos.find((demo) => demo.slug === slug) ?? demoRepos[0]
@@ -450,14 +446,14 @@ async function startDemo(slug: string) {
 
     const total = Math.max(1, data.analysis.files_parsed)
     const phases: Array<{ state: string; ms: number; current: string }> = [
-      { state: 'cloning', ms: 650, current: 'cached demo · repository snapshot' },
-      { state: 'scanning', ms: 450, current: 'cached demo · source tree indexed' },
-      { state: 'parsing', ms: 1500, current: 'cached demo · tree-sitter parse record' },
-      { state: 'history', ms: 650, current: 'cached demo · commit history and hotspots' },
-      { state: 'linting', ms: 950, current: 'cached demo · Semgrep findings' },
-      { state: 'graphing', ms: 550, current: 'cached demo · communities and imports' },
-      { state: 'naming', ms: 800, current: 'cached demo · AI community names' },
-      { state: 'finalizing', ms: 350, current: 'cached demo · report assembled' },
+      { state: 'cloning', ms: 1600, current: 'cached demo · repository snapshot' },
+      { state: 'scanning', ms: 1200, current: 'cached demo · source tree indexed' },
+      { state: 'parsing', ms: 4200, current: 'cached demo · tree-sitter parse record' },
+      { state: 'history', ms: 2000, current: 'cached demo · commit history and hotspots' },
+      { state: 'linting', ms: 2600, current: 'cached demo · Semgrep findings' },
+      { state: 'graphing', ms: 1700, current: 'cached demo · communities and imports' },
+      { state: 'naming', ms: 2200, current: 'cached demo · AI community names' },
+      { state: 'finalizing', ms: 800, current: 'cached demo · report assembled' },
     ]
 
     for (const phase of phases) {
@@ -574,21 +570,16 @@ onBeforeUnmount(() => {
   <div class="page">
     <div class="design-bar">
       <span class="design-label">MamMUT / blueprint</span>
-      <div class="design-actions">
-        <button type="button" class="demo-trigger" :disabled="loading" @click="startArtemisDemo">
-          Artemis demo
-        </button>
-        <button
-          type="button"
-          class="contrast-switch"
-          role="switch"
-          :aria-checked="highContrast"
-          @click="setHighContrast(!highContrast)"
-        >
-          <span class="contrast-track" aria-hidden="true"><span class="contrast-thumb"></span></span>
-          High contrast
-        </button>
-      </div>
+      <button
+        type="button"
+        class="contrast-switch"
+        role="switch"
+        :aria-checked="highContrast"
+        @click="setHighContrast(!highContrast)"
+      >
+        <span class="contrast-track" aria-hidden="true"><span class="contrast-thumb"></span></span>
+        High contrast
+      </button>
     </div>
     <header class="masthead">
       <p class="eyebrow">MamMUT</p>

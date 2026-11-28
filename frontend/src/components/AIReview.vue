@@ -34,7 +34,7 @@ function simulateCachedReview() {
     review.value = props.demoReview ?? null
     loading.value = false
     demoTimer = null
-  }, 1400)
+  }, 2600)
 }
 
 function buildFacts(): ReviewFacts {

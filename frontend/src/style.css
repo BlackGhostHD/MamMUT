@@ -3421,34 +3421,6 @@ html[data-theme='blueprint'][data-contrast='high'] .graph-canvas::after {
   }
 }
 
-.design-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.demo-trigger {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.demo-trigger:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.demo-trigger:disabled {
-  opacity: 0.45;
-  cursor: wait;
-}
-
 .demo-launch {
   display: grid;
   gap: 3px;
@@ -3487,17 +3459,6 @@ html[data-theme='blueprint'][data-contrast='high'] .graph-canvas::after {
 
 .demo-launch:hover:not(:disabled) em {
   color: #04121f;
-}
-
-@media (max-width: 520px) {
-  .design-actions {
-    gap: 5px;
-  }
-
-  .demo-trigger {
-    font-size: 8px;
-    padding: 3px 5px;
-  }
 }
 
 .drift-block {
