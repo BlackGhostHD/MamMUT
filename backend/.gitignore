@@ -1,0 +1,18 @@
+# Compiled binaries
+/backend
+/mammut
+*.exe
+*.test
+*.out
+
+# Coverage and profiling
+coverage.*
+*.prof
+
+# Local configuration
+.env
+.env.*
+
+# Editor and OS files
+.idea/
+.DS_Store
