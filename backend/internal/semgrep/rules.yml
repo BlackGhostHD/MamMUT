@@ -634,3 +634,940 @@ rules:
       category: security
       confidence: MEDIUM
     pattern: window.open(...)
+
+  - id: mammut-java-empty-finally
+    languages:
+    - java
+    severity: WARNING
+    message: Empty finally block hides cleanup failures.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: try { ... } finally { }
+  - id: mammut-java-catch-null-pointer
+    languages:
+    - java
+    severity: WARNING
+    message: Catching NullPointerException masks the actual null source.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: catch (NullPointerException $E) { ... }
+  - id: mammut-java-catch-illegal-argument
+    languages:
+    - java
+    severity: WARNING
+    message: Catching IllegalArgumentException at runtime hides a caller bug.
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: catch (IllegalArgumentException $E) { ... }
+  - id: mammut-java-equals-null
+    languages:
+    - java
+    severity: WARNING
+    message: Calling equals(null) is always false; compare with ==.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: $X.equals(null)
+  - id: mammut-java-read-object
+    languages:
+    - java
+    severity: WARNING
+    message: ObjectInputStream.readObject deserializes arbitrary types; validate the source.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $STREAM.readObject()
+  - id: mammut-java-executors-cached
+    languages:
+    - java
+    severity: WARNING
+    message: newCachedThreadPool is unbounded under load; use a bounded executor.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: Executors.newCachedThreadPool(...)
+  - id: mammut-java-create-statement
+    languages:
+    - java
+    severity: WARNING
+    message: createStatement() is usually paired with manual SQL; prefer PreparedStatement.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $CONN.createStatement(...)
+  - id: mammut-java-url-open
+    languages:
+    - java
+    severity: WARNING
+    message: Opening arbitrary URLs can reach internal services or untrusted hosts.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new URL(...).openConnection(...)
+  - id: mammut-java-finalize
+    languages:
+    - java
+    severity: INFO
+    message: finalize() is unreliable and deprecated; use explicit resource cleanup.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: protected void finalize() { ... }
+  - id: mammut-java-thread-run
+    languages:
+    - java
+    severity: WARNING
+    message: Calling Thread.run executes synchronously; use start().
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: new Thread(...).run()
+  - id: mammut-java-class-for-name
+    languages:
+    - java
+    severity: WARNING
+    message: Reflective class loading with dynamic input can instantiate arbitrary types.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: Class.forName(...).newInstance()
+  - id: mammut-java-assert
+    languages:
+    - java
+    severity: INFO
+    message: assert can be disabled at runtime; do not rely on it for validation.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: assert ...;
+  - id: mammut-java-to-lower-case
+    languages:
+    - java
+    severity: INFO
+    message: toLowerCase without a Locale is locale-sensitive (e.g. Turkish I).
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: $X.toLowerCase()
+  - id: mammut-java-simple-date-format
+    languages:
+    - java
+    severity: WARNING
+    message: SimpleDateFormat is not thread-safe; do not share instances.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: new SimpleDateFormat(...)
+  - id: mammut-java-set-accessible
+    languages:
+    - java
+    severity: WARNING
+    message: setAccessible(true) bypasses access checks; keep it out of request paths.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $MEMBER.setAccessible(true)
+  - id: mammut-java-random-seed
+    languages:
+    - java
+    severity: INFO
+    message: Seeded Random is predictable; use SecureRandom for security values.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new Random($SEED)
+  - id: mammut-java-digest-md5
+    languages:
+    - java
+    severity: ERROR
+    message: MD5 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: MessageDigest.getInstance("MD5")
+  - id: mammut-java-noop-hostname-verifier
+    languages:
+    - java
+    severity: ERROR
+    message: NoopHostnameVerifier disables TLS hostname verification.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: new NoopHostnameVerifier()
+  - id: mammut-python-open-without-context
+    languages:
+    - python
+    severity: WARNING
+    message: open() outside a with block can leak file descriptors.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    patterns:
+    - pattern: open(...)
+    - pattern-not-inside: "with open(...) as $F:\n    ..."
+  - id: mammut-python-requests-no-timeout
+    languages:
+    - python
+    severity: WARNING
+    message: HTTP requests without a timeout can hang workers indefinitely.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    patterns:
+    - pattern: requests.$METHOD(...)
+    - pattern-not: requests.$METHOD(..., timeout=..., ...)
+  - id: mammut-python-chmod-777
+    languages:
+    - python
+    severity: WARNING
+    message: World-writable permissions expose files to other users.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: os.chmod(..., 0o777)
+  - id: mammut-python-shutil-rmtree
+    languages:
+    - python
+    severity: WARNING
+    message: recursive deletion is destructive; constrain and validate the target.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: shutil.rmtree(...)
+  - id: mammut-python-marshal-loads
+    languages:
+    - python
+    severity: WARNING
+    message: marshal is not safe for untrusted input.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: marshal.loads(...)
+  - id: mammut-python-ssl-verify-none
+    languages:
+    - python
+    severity: ERROR
+    message: SSL verification disabled by setting verify_mode to CERT_NONE.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $CTX.verify_mode = ssl.CERT_NONE
+  - id: mammut-python-jwt-verify-false
+    languages:
+    - python
+    severity: ERROR
+    message: JWT signature verification disabled.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: jwt.decode(..., verify=False, ...)
+  - id: mammut-python-django-raw
+    languages:
+    - python
+    severity: WARNING
+    message: Raw SQL bypasses ORM parameterization; bind untrusted values.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $MODEL.objects.raw(...)
+  - id: mammut-python-django-extra
+    languages:
+    - python
+    severity: WARNING
+    message: QuerySet.extra is deprecated and can inject SQL.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $QS.extra(...)
+  - id: mammut-python-flask-cors-wildcard
+    languages:
+    - python
+    severity: WARNING
+    message: CORS wildcard exposes credentialed endpoints to every origin.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: CORS(..., origins="*", ...)
+  - id: mammut-python-sql-fstring
+    languages:
+    - python
+    severity: WARNING
+    message: String interpolation in SQL can enable injection; use bind parameters.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $CUR.execute(f"...")
+  - id: mammut-python-sql-percent
+    languages:
+    - python
+    severity: WARNING
+    message: Percent-formatted SQL can enable injection; use bind parameters.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $CUR.execute("..." % ...)
+  - id: mammut-python-pdb
+    languages:
+    - python
+    severity: INFO
+    message: pdb.set_trace left in code stops execution in production.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: pdb.set_trace(...)
+  - id: mammut-python-breakpoint
+    languages:
+    - python
+    severity: INFO
+    message: breakpoint() left in code stops execution in production.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: breakpoint(...)
+  - id: mammut-python-assert
+    languages:
+    - python
+    severity: INFO
+    message: assert is removed under python -O; do not use it for runtime validation.
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: assert ...
+  - id: mammut-python-datetime-utcnow
+    languages:
+    - python
+    severity: INFO
+    message: datetime.utcnow returns a naive datetime and is deprecated in Python 3.12.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: datetime.utcnow(...)
+  - id: mammut-python-basicconfig
+    languages:
+    - python
+    severity: INFO
+    message: logging.basicConfig at import time affects the host application.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: logging.basicConfig(...)
+  - id: mammut-python-mark-safe
+    languages:
+    - python
+    severity: WARNING
+    message: mark_safe bypasses Django autoescaping and can introduce XSS.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: mark_safe(...)
+  - id: mammut-js-alert
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: alert blocks the UI thread and is not production UX.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: alert(...)
+  - id: mammut-js-confirm
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: confirm blocks the UI thread and is not production UX.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: confirm(...)
+  - id: mammut-js-prompt
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: prompt blocks the UI thread and is not production UX.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: prompt(...)
+  - id: mammut-js-localstorage
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: localStorage is synchronous and readable by any script on the origin.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: localStorage.setItem(...)
+  - id: mammut-js-sessionstorage
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: sessionStorage is readable by any script on the origin.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: sessionStorage.setItem(...)
+  - id: mammut-js-document-domain
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: document.domain weakens the same-origin boundary.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: document.domain = $VALUE
+  - id: mammut-js-iframe-srcdoc
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: srcdoc renders attacker-controlled HTML in an iframe.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $EL.srcdoc = $HTML
+  - id: mammut-js-crypto-md5
+    languages:
+    - javascript
+    - typescript
+    severity: ERROR
+    message: MD5 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: crypto.createHash("md5")
+  - id: mammut-js-crypto-sha1
+    languages:
+    - javascript
+    - typescript
+    severity: ERROR
+    message: SHA-1 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: crypto.createHash("sha1")
+  - id: mammut-js-math-random
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: Math.random is not cryptographically secure.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: Math.random()
+  - id: mammut-ts-ignore
+    languages:
+    - typescript
+    severity: INFO
+    message: '@ts-ignore suppresses type checking without explaining why.'
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern-regex: '@ts-ignore'
+  - id: mammut-ts-nocheck
+    languages:
+    - typescript
+    severity: INFO
+    message: '@ts-nocheck disables type checking for the whole file.'
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern-regex: '@ts-nocheck'
+  - id: mammut-js-eslint-disable
+    languages:
+    - javascript
+    - typescript
+    severity: INFO
+    message: Blanket eslint-disable comments hide lint debt.
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern-regex: eslint-disable(?!-next-line|-line)
+  - id: mammut-js-sql-concat
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: String concatenation in SQL can enable injection.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $DB.query("..." + ...)
+  - id: mammut-js-proto-pollution
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: Writing __proto__ can pollute object prototypes.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: $OBJ["__proto__"] = $VALUE
+  - id: mammut-js-websocket-insecure
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: ws:// sends data without TLS.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: new WebSocket("ws://...")
+  - id: mammut-js-insert-adjacent-html
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: insertAdjacentHTML parses untrusted markup.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $EL.insertAdjacentHTML(...)
+  - id: mammut-js-outer-html
+    languages:
+    - javascript
+    - typescript
+    severity: WARNING
+    message: Assigning outerHTML replaces markup and can introduce XSS.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $EL.outerHTML = $HTML
+  - id: mammut-go-sql-concat
+    languages:
+    - go
+    severity: WARNING
+    message: String concatenation in SQL can enable injection.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $DB.Query("..." + ...)
+  - id: mammut-go-tls-insecure
+    languages:
+    - go
+    severity: ERROR
+    message: InsecureSkipVerify disables TLS certificate validation.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+  - id: mammut-go-math-random
+    languages:
+    - go
+    severity: INFO
+    message: math/rand is predictable; use crypto/rand for security values.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+    - pattern: rand.Intn(...)
+    - pattern: rand.Int()
+  - id: mammut-go-exec-command
+    languages:
+    - go
+    severity: WARNING
+    message: exec.Command with dynamic input is a command-injection risk.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: exec.Command(...)
+  - id: mammut-go-os-exit
+    languages:
+    - go
+    severity: WARNING
+    message: os.Exit skips deferred cleanup.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: os.Exit(...)
+  - id: mammut-go-log-fatal
+    languages:
+    - go
+    severity: WARNING
+    message: log.Fatal exits immediately and skips deferred cleanup.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: log.Fatal(...)
+  - id: mammut-go-context-background
+    languages:
+    - go
+    severity: INFO
+    message: context.Background in request code may lose cancellation and deadlines.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: context.Background()
+  - id: mammut-go-select-empty
+    languages:
+    - go
+    severity: WARNING
+    message: select {} blocks forever and can deadlock a goroutine.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: select { }
+  - id: mammut-go-time-sleep
+    languages:
+    - go
+    severity: INFO
+    message: time.Sleep blocks a goroutine; prefer timers with cancellation.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: time.Sleep(...)
+  - id: mammut-go-chmod-777
+    languages:
+    - go
+    severity: WARNING
+    message: World-writable permissions expose files to other users.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: os.Chmod(..., 0o777)
+  - id: mammut-go-weak-hash
+    languages:
+    - go
+    severity: ERROR
+    message: MD5/SHA-1 are weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+    - pattern: md5.New()
+    - pattern: sha1.New()
+  - id: mammut-go-ssh-insecure
+    languages:
+    - go
+    severity: ERROR
+    message: InsecureIgnoreHostKey disables SSH host verification.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: ssh.InsecureIgnoreHostKey()
+  - id: mammut-csharp-async-void
+    languages:
+    - csharp
+    severity: WARNING
+    message: async void cannot be awaited and exceptions escape the caller.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: async void $M(...) { ... }
+  - id: mammut-csharp-catch-exception
+    languages:
+    - csharp
+    severity: WARNING
+    message: Catching Exception hides specific failure modes.
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: catch (Exception $E) { ... }
+  - id: mammut-csharp-empty-finally
+    languages:
+    - csharp
+    severity: WARNING
+    message: Empty finally block hides cleanup failures.
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: try { ... } finally { }
+  - id: mammut-csharp-sql-concat
+    languages:
+    - csharp
+    severity: WARNING
+    message: String concatenation in CommandText can enable SQL injection.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $CMD.CommandText = "..." + ...;
+  - id: mammut-csharp-random
+    languages:
+    - csharp
+    severity: INFO
+    message: System.Random is predictable for security-sensitive values.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: new Random(...)
+  - id: mammut-csharp-md5
+    languages:
+    - csharp
+    severity: ERROR
+    message: MD5 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: MD5.Create(...)
+  - id: mammut-csharp-httpclient-new
+    languages:
+    - csharp
+    severity: WARNING
+    message: Creating HttpClient per request can exhaust sockets; reuse an instance.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: new HttpClient(...)
+  - id: mammut-csharp-thread-sleep
+    languages:
+    - csharp
+    severity: INFO
+    message: Thread.Sleep blocks a worker thread; prefer async delays.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: Thread.Sleep(...)
+  - id: mammut-ruby-yaml-load
+    languages:
+    - ruby
+    severity: WARNING
+    message: YAML.load is unsafe on untrusted input; use safe_load.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: YAML.load(...)
+  - id: mammut-ruby-marshal-load
+    languages:
+    - ruby
+    severity: WARNING
+    message: Marshal.load can deserialize arbitrary objects.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: Marshal.load(...)
+  - id: mammut-ruby-verify-none
+    languages:
+    - ruby
+    severity: ERROR
+    message: TLS certificate verification is disabled.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: OpenSSL::SSL::VERIFY_NONE
+  - id: mammut-ruby-weak-hash
+    languages:
+    - ruby
+    severity: ERROR
+    message: MD5 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: Digest::MD5.hexdigest(...)
+  - id: mammut-ruby-sql-concat
+    languages:
+    - ruby
+    severity: WARNING
+    message: String concatenation in where can enable SQL injection.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: $MODEL.where("..." + ...)
+  - id: mammut-ruby-sleep
+    languages:
+    - ruby
+    severity: INFO
+    message: sleep blocks a worker thread; use a scheduled delay.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: sleep(...)
+  - id: mammut-php-unserialize
+    languages:
+    - php
+    severity: WARNING
+    message: unserialize on untrusted input can instantiate arbitrary objects.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: unserialize(...)
+  - id: mammut-php-weak-hash
+    languages:
+    - php
+    severity: ERROR
+    message: MD5/SHA-1 are weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-either:
+    - pattern: md5(...)
+    - pattern: sha1(...)
+  - id: mammut-php-sql-concat
+    languages:
+    - php
+    severity: WARNING
+    message: String concatenation in a query can enable SQL injection.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-regex: '\$[A-Za-z_][A-Za-z0-9_]*->query\s*\([^;]*\.' 
+  - id: mammut-php-header-injection
+    languages:
+    - php
+    severity: WARNING
+    message: Dynamic header values can allow response splitting.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: header($VALUE)
+  - id: mammut-php-extract
+    languages:
+    - php
+    severity: WARNING
+    message: extract imports attacker-controlled keys into local scope.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: extract(...)
+  - id: mammut-php-file-include
+    languages:
+    - php
+    severity: WARNING
+    message: Including a dynamic path can execute attacker-controlled files.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+    - pattern: include $X;
+    - pattern: require $X;
+  - id: mammut-c-alloca
+    languages:
+    - c
+    - cpp
+    severity: WARNING
+    message: alloca can overflow the stack with attacker-sized input.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: alloca(...)
+  - id: mammut-c-rand
+    languages:
+    - c
+    - cpp
+    severity: INFO
+    message: rand is predictable; use a cryptographic RNG for security values.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: rand(...)
+  - id: mammut-c-tmpnam
+    languages:
+    - c
+    - cpp
+    severity: WARNING
+    message: tmpnam has a race condition; use mkstemp.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: tmpnam(...)
+  - id: mammut-c-chmod-777
+    languages:
+    - c
+    - cpp
+    severity: WARNING
+    message: World-writable permissions expose files to other users.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: chmod(..., 0777)
+  - id: mammut-c-scanf-percent-s
+    languages:
+    - c
+    - cpp
+    severity: WARNING
+    message: Unbounded %s in scanf can overflow the destination buffer.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-regex: \bscanf\s*\([^;]*%s
+  - id: mammut-c-md5
+    languages:
+    - c
+    - cpp
+    severity: ERROR
+    message: MD5 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: MD5(...)
+  - id: mammut-c-sha1
+    languages:
+    - c
+    - cpp
+    severity: ERROR
+    message: SHA-1 is weak for security-sensitive hashing.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern: SHA1(...)
+  - id: mammut-c-strtok
+    languages:
+    - c
+    - cpp
+    severity: INFO
+    message: strtok uses global state and is not thread-safe; prefer strtok_r.
+    metadata:
+      category: reliability
+      confidence: HIGH
+    pattern: strtok(...)
+  - id: mammut-rust-panic
+    languages:
+    - rust
+    severity: WARNING
+    message: panic aborts the current task; return an error on recoverable paths.
+    metadata:
+      category: reliability
+      confidence: MEDIUM
+    pattern: panic!(...)
+  - id: mammut-rust-unsafe
+    languages:
+    - rust
+    severity: WARNING
+    message: unsafe bypasses Rust memory-safety guarantees; contain and justify it.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: unsafe { ... }
+  - id: mammut-rust-command
+    languages:
+    - rust
+    severity: WARNING
+    message: Command::new with dynamic input is a command-injection risk.
+    metadata:
+      category: security
+      confidence: MEDIUM
+    pattern: Command::new(...)
+  - id: mammut-bash-eval
+    languages:
+    - bash
+    severity: ERROR
+    message: eval executes dynamic shell syntax.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-regex: \beval\b
+  - id: mammut-bash-curl-pipe-shell
+    languages:
+    - bash
+    severity: ERROR
+    message: Piping a download into a shell executes unverified remote code.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-regex: \b(?:curl|wget)\b[^|\n]*\|\s*(?:ba)?sh\b
+  - id: mammut-bash-chmod-777
+    languages:
+    - bash
+    severity: WARNING
+    message: World-writable permissions expose files to other users.
+    metadata:
+      category: security
+      confidence: HIGH
+    pattern-regex: \bchmod\s+(?:-R\s+)?777\b

@@ -5,25 +5,31 @@ export function sourceUrl(
   commit: string,
   path: string,
   line?: number,
+  endLine?: number,
 ): string | null {
   try {
     const url = new URL(repoUrl)
     const host = url.hostname.toLowerCase()
     const repo = url.pathname.replace(/\/+$/, '').replace(/\.git$/, '')
     const file = path.split('/').map(encodeURIComponent).join('/')
-    const lineSuffix = line && line > 0 ? `#L${line}` : ''
+    const start = line && line > 0 ? line : undefined
+    const end = start && endLine && endLine > start ? endLine : start
 
     if (host === 'github.com' || host.endsWith('.github.com')) {
-      return `${url.origin}${repo}/blob/${commit}/${file}${lineSuffix}`
+      const anchor = start ? `#L${start}${end !== start ? `-L${end}` : ''}` : ''
+      return `${url.origin}${repo}/blob/${commit}/${file}${anchor}`
     }
     if (host === 'gitlab.com' || host.endsWith('.gitlab.com')) {
-      return `${url.origin}${repo}/-/blob/${commit}/${file}${lineSuffix}`
+      const anchor = start ? `#L${start}${end !== start ? `-${end}` : ''}` : ''
+      return `${url.origin}${repo}/-/blob/${commit}/${file}${anchor}`
     }
     if (host === 'bitbucket.org' || host.endsWith('.bitbucket.org')) {
-      return `${url.origin}${repo}/src/${commit}/${file}${line ? `#lines-${line}` : ''}`
+      const anchor = start ? `#lines-${start}${end !== start ? `:${end}` : ''}` : ''
+      return `${url.origin}${repo}/src/${commit}/${file}${anchor}`
     }
     if (host === 'codeberg.org' || host.endsWith('.codeberg.org')) {
-      return `${url.origin}${repo}/src/commit/${commit}/${file}${lineSuffix}`
+      const anchor = start ? `#L${start}${end !== start ? `-L${end}` : ''}` : ''
+      return `${url.origin}${repo}/src/commit/${commit}/${file}${anchor}`
     }
   } catch {
     return null
