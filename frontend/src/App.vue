@@ -36,6 +36,7 @@ const loading = ref(false)
 const errorMessage = ref('')
 const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
+const view = ref<'start' | 'report'>('start')
 const demoMode = ref(false)
 const demoReview = ref<AIReview | null>(null)
 const demoLabel = ref('')
@@ -219,6 +220,10 @@ function openHistory(entry: HistoryEntry) {
   errorMessage.value = ''
   job.value = null
   result.value = entry.result
+  view.value = 'report'
+  if (window.history.state?.view !== 'report') {
+    window.history.pushState({ view: 'report' }, '', '#report')
+  }
   repoUrl.value = entry.result.repo_url
 }
 
@@ -396,6 +401,7 @@ function stopStream() {
 function fail(message: string) {
   errorMessage.value = message
   loading.value = false
+  view.value = 'start'
   stopStream()
   stopMemes()
 }
@@ -416,6 +422,38 @@ function demoJob(state: string, total: number, done = total, currentFile = ''): 
   } as AnalyzeJob
 }
 
+function startHistoryEntry(): void {
+  if (window.history.state?.view === 'loading') return
+  window.history.pushState({ view: 'loading' }, '', '#analyzing')
+}
+
+function showReportView(): void {
+  view.value = 'report'
+  const state = window.history.state as { view?: string } | null
+  if (state?.view === 'loading' || state?.view === 'report') {
+    window.history.replaceState({ view: 'report' }, '', '#report')
+  } else {
+    window.history.pushState({ view: 'report' }, '', '#report')
+  }
+}
+
+function showStartView(): void {
+  stopStream()
+  stopMemes()
+  loading.value = false
+  job.value = null
+  view.value = 'start'
+}
+
+function handlePopState(event: PopStateEvent): void {
+  const state = event.state as { view?: string } | null
+  if (state?.view === 'report' && result.value) {
+    view.value = 'report'
+    return
+  }
+  showStartView()
+}
+
 async function startDemo(slug: string) {
   if (loading.value) return
   const selected = demoRepos.find((demo) => demo.slug === slug) ?? demoRepos[0]
@@ -428,6 +466,8 @@ async function startDemo(slug: string) {
   result.value = null
   errorMessage.value = ''
   loading.value = true
+  view.value = 'start'
+  startHistoryEntry()
   repoUrl.value = `https://github.com/${slug === 'artemis' ? 'ls1intum/Artemis' : slug === 'django' ? 'django/django' : 'spring-projects/spring-framework'}`
   resetShuffleBags()
   nextMeme()
@@ -478,6 +518,7 @@ async function startDemo(slug: string) {
     demoReview.value = data.review ?? null
     loading.value = false
     job.value = null
+    showReportView()
     stopMemes()
   } catch (cause) {
     demoMode.value = false
@@ -495,6 +536,8 @@ async function analyze() {
   demoLabel.value = ''
   job.value = null
   loading.value = true
+  view.value = 'start'
+  startHistoryEntry()
   errorMessage.value = ''
   result.value = null
   resetShuffleBags()
@@ -531,6 +574,7 @@ async function analyze() {
         if (update.result) {
           result.value = update.result
           loading.value = false
+          showReportView()
           rememberAnalysis(update.result)
         } else {
           fail('Analysis completed without a result.')
@@ -558,9 +602,24 @@ async function analyze() {
 }
 
 
-onMounted(loadTrendingMemes)
+onMounted(() => {
+  const current = window.history.state as { view?: string } | null
+  if (current?.view === 'report' && result.value) {
+    view.value = 'report'
+  } else {
+    view.value = 'start'
+    if (location.hash === '#report' || location.hash === '#analyzing') {
+      window.history.replaceState({ view: 'start' }, '', location.pathname + location.search)
+    } else if (!current) {
+      window.history.replaceState({ view: 'start' }, '', location.pathname + location.search)
+    }
+  }
+  window.addEventListener('popstate', handlePopState)
+  void loadTrendingMemes()
+})
 
 onBeforeUnmount(() => {
+  window.removeEventListener('popstate', handlePopState)
   stopStream()
   stopMemes()
 })
@@ -656,7 +715,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <aside v-if="result" id="blueprint-rail" class="blueprint-rail" aria-label="Report summary">
+    <aside v-if="result && view === 'report'" id="blueprint-rail" class="blueprint-rail" aria-label="Report summary">
       <section class="rail-card">
         <p class="rail-kicker">Report snapshot</p>
         <p class="rail-repo">{{ result.repo_url }}</p>
@@ -702,7 +761,7 @@ onBeforeUnmount(() => {
       </ul>
     </section>
 
-    <section v-if="!result && !loading" class="welcome-panel" aria-label="What MamMUT reports">
+    <section v-if="view === 'start' && !loading" class="welcome-panel" aria-label="What MamMUT reports">
       <div class="welcome-heading">
         <p class="rail-kicker">Start here</p>
         <h2>One repository. Four kinds of evidence.</h2>
@@ -758,7 +817,7 @@ onBeforeUnmount(() => {
     </p>
 
     <StatsView
-      v-if="result"
+      v-if="result && view === 'report'"
       :result="result"
       :demo="demoMode"
       :demo-label="demoLabel"
