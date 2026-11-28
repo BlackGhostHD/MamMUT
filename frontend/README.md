@@ -21,7 +21,9 @@ cohesion; import cycles and the node inspector expose traceable evidence.
 A deterministic **Fix first** quality report ranks the most actionable signals
 from lint findings, hotspots, communities, import cycles, and parse errors.
 Clicking a file-bearing row focuses that node in the graph. The report can be
-exported as Markdown.
+exported as Markdown. A separate **Architecture read** derives layer traffic,
+architecture shapes, pattern-name signals, and structural risks from paths and
+resolved imports; it is explicitly heuristic and makes no model call.
 
 History comes from the repository's past commits: total commits/date range,
 recent commits, before/after `2025-03-01` period totals, churn hotspots, and

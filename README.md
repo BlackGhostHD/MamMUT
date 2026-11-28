@@ -12,7 +12,7 @@ around that graph.
   re-seeds the simulation.
 - Commit activity, churn hotspots, and files that change together.
 - Semgrep code smells, parse health, and a deterministic **Fix first** ranking.
-- An optional evidence-only architecture review from the configured LLM.
+- Deterministic architecture/layer/pattern insights plus an optional evidence-only LLM review.
 - Local report history, Markdown export, source links, graph file search, and a sticky
   report rail.
 - Blueprint-only UI with a persisted high-contrast mode.

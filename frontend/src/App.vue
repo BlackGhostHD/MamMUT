@@ -242,6 +242,11 @@ const progressPercent = computed(() => {
   }
   const index = analysisSteps.findIndex((step) => step.id === current.state)
   if (index < 0) return null
+  if (current.state === 'linting' && current.files_total > 0) {
+    if (current.files_done === 0) return null
+    const fraction = Math.min(1, current.files_done / current.files_total)
+    return Math.round(((index + fraction) / analysisSteps.length) * 100)
+  }
   return Math.round((index / analysisSteps.length) * 100)
 })
 
@@ -257,7 +262,9 @@ const progressLabel = computed(() => {
       if (!job.value.files_total) return 'Parsing files…'
       return `Parsing ${numberFormat.format(job.value.files_done)} / ${numberFormat.format(job.value.files_total)} files`
     case 'linting':
-      return 'Running Semgrep code-smell rules…'
+      return job.value.current_file
+        ? `Semgrep: ${job.value.current_file}`
+        : 'Running Semgrep code-smell rules…'
     case 'history':
       return 'Analyzing commit history…'
     case 'graphing':
@@ -294,6 +301,7 @@ function stepDetail(id: string): string {
       : 'Parsing files'
     return current.current_file ? `${count} · ${current.current_file}` : count
   }
+  if (id === 'linting') return current.current_file || 'Preparing Semgrep…'
   return analysisSteps.find((step) => step.id === id)?.hint ?? ''
 }
 

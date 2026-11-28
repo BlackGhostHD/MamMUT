@@ -19,6 +19,7 @@ const focusedCommunityId = ref<number | null>(null)
 const selectedLanguages = ref<string[]>([])
 const query = ref('')
 const layoutSeed = ref(0)
+const showEdges = ref(true)
 const themeTick = ref(0)
 const searchMatches = computed(() => {
   const needle = query.value.trim().toLowerCase()
@@ -449,6 +450,31 @@ function springLayout(graph: CodeGraph, seed: number): Map<string, Point> {
     }
   }
 
+  // Resolve visual collisions using the same node radius rule as Cytoscape.
+  const maxDegree = Math.max(1, ...nodes.map((node) => node.degree))
+  const radii = nodes.map((node) => 10 + 21 * Math.sqrt(node.degree / maxDegree))
+  for (let pass = 0; pass < 32; pass++) {
+    let moved = false
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = positions[j].x - positions[i].x
+        const dy = positions[j].y - positions[i].y
+        const distance = Math.max(0.01, Math.hypot(dx, dy))
+        const minimum = radii[i] + radii[j] + 10
+        if (distance >= minimum) continue
+        const push = (minimum - distance) / 2
+        const nx = dx / distance
+        const ny = dy / distance
+        positions[i].x -= nx * push
+        positions[i].y -= ny * push
+        positions[j].x += nx * push
+        positions[j].y += ny * push
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+
   const result = new Map(nodes.map((node, index) => [node.id, positions[index]]))
   layoutCache.set(signature, result)
   while (layoutCache.size > 8) {
@@ -549,6 +575,11 @@ function fitGraph() {
   cy?.fit(undefined, 40)
 }
 
+function toggleEdges() {
+  showEdges.value = !showEdges.value
+  cy?.edges().style('display', showEdges.value ? 'element' : 'none')
+}
+
 function rerunLayout() {
   layoutSeed.value++
   renderGraph()
@@ -629,10 +660,46 @@ async function renderGraph() {
   const nodeLabel = highContrast ? '#ffffff' : '#d9f4ff'
   const labelBackground = highContrast ? '#000000' : '#061626'
   const selectedBorder = highContrast ? '#00ffff' : '#5ee7ff'
-  const edgeColor = highContrast ? '#c4f6ff' : '#4782a5'
-  const edgeOpacity = highContrast ? 0.95 : 0.78
+  const edgeOpacity = highContrast
+    ? 0.6
+    : graph.edges.length > 800
+      ? 0.14
+      : graph.edges.length > 400
+        ? 0.2
+        : graph.edges.length > 150
+          ? 0.3
+          : 0.46
+  const arrowShape = graph.edges.length > 500 ? 'none' : 'triangle'
   const minLabelZoom = graph.nodes.length <= 80 ? 4 : 11
   const labelSize = graph.nodes.length <= 80 ? 10 : 8
+
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]))
+  const centroids = new Map<number, { x: number; y: number; count: number; minY: number }>()
+  for (const node of graph.nodes) {
+    const point = positions.get(node.id)
+    if (!point) continue
+    const entry = centroids.get(node.community) ?? { x: 0, y: 0, count: 0, minY: Infinity }
+    entry.x += point.x
+    entry.y += point.y
+    entry.count++
+    entry.minY = Math.min(entry.minY, point.y)
+    centroids.set(node.community, entry)
+  }
+  const communityLabels = graph.communities.flatMap((community) => {
+    const entry = centroids.get(community.id)
+    if (!entry || entry.count === 0) return []
+    return [{
+      position: { x: entry.x / entry.count, y: entry.minY - 28 },
+      data: {
+        id: `community-${community.id}`,
+        label: community.label,
+        color: communityColor(community.id),
+      },
+      classes: 'community-label',
+      selectable: false,
+      grabbable: false,
+    }]
+  })
 
   const elements = [
     ...graph.nodes.map((node) => ({
@@ -645,15 +712,20 @@ async function renderGraph() {
         color: communityColor(node.community),
       },
     })),
-    ...graph.edges.map((edge, index) => ({
-      data: {
-        id: `edge-${index}`,
-        source: edge.source,
-        target: edge.target,
-        weight: edge.weight,
-        baseWidth: 1.5 + Math.min(2.5, Math.log2(edge.weight + 1)),
-      },
-    })),
+    ...communityLabels,
+    ...graph.edges.map((edge, index) => {
+      const source = nodeById.get(edge.source)
+      return {
+        data: {
+          id: `edge-${index}`,
+          source: edge.source,
+          target: edge.target,
+          weight: edge.weight,
+          color: communityColor(source?.community ?? -1),
+          baseWidth: 0.9 + Math.min(1.3, Math.log2(edge.weight + 1) * 0.5),
+        },
+      }
+    }),
   ]
 
   cy = cytoscape({
@@ -683,6 +755,9 @@ async function renderGraph() {
           'text-background-opacity': 0.72,
           'text-background-padding': '2px',
           'text-background-shape': 'roundrectangle',
+          'underlay-color': 'data(color)',
+          'underlay-opacity': highContrast ? 0.16 : 0.24,
+          'underlay-padding': 7,
         },
       },
       {
@@ -708,11 +783,11 @@ async function renderGraph() {
       {
         selector: 'edge',
         style: {
-          width: 2.2,
-          'line-color': edgeColor,
-          'target-arrow-color': edgeColor,
-          'target-arrow-shape': 'triangle',
-          'arrow-scale': 0.9,
+          width: 1.1,
+          'line-color': 'data(color)',
+          'target-arrow-color': 'data(color)',
+          'target-arrow-shape': arrowShape,
+          'arrow-scale': 0.55,
           'curve-style': 'bezier',
           'line-cap': 'round',
           opacity: edgeOpacity,
@@ -723,7 +798,38 @@ async function renderGraph() {
         style: {
           'line-color': selectedBorder,
           'target-arrow-color': selectedBorder,
-          opacity: 1,
+          opacity: 0.95,
+          width: 1.6,
+        },
+      },
+      {
+        selector: 'edge.search-hit',
+        style: {
+          opacity: 0.9,
+          width: 1.8,
+        },
+      },
+      {
+        selector: 'node.community-label',
+        style: {
+          'background-opacity': 0,
+          'border-width': 0,
+          label: 'data(label)',
+          color: 'data(color)',
+          'font-family': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+          'font-size': 14,
+          'font-weight': 700,
+          'text-max-width': '180px',
+          'text-wrap': 'wrap',
+          'text-valign': 'center',
+          'text-halign': 'center',
+          'text-background-color': labelBackground,
+          'text-background-opacity': 0.58,
+          'text-background-padding': '5px',
+          'text-background-shape': 'roundrectangle',
+          'events': 'no',
+          'z-index': 20,
+          'underlay-opacity': 0,
         },
       },
     ],
@@ -733,6 +839,8 @@ async function renderGraph() {
       padding: 50,
     },
   })
+
+  if (!showEdges.value) cy.edges().style('display', 'none')
 
   // Preset layout runs synchronously during construction, so restore focus
   // immediately instead of waiting for a layoutstop that already fired.
@@ -819,15 +927,26 @@ onBeforeUnmount(() => {
   <section class="graph-block">
     <div class="graph-heading">
       <div>
-        <h2><span class="section-index">03</span>Architecture graph</h2>
+        <h2><span class="section-index">04</span>Architecture graph</h2>
         <p>
-          Arrows point from importer to imported file. Node size grows with connections. Color
-          marks a Louvain community detected from the import topology; labels are AI-named when
-          configured, otherwise directory-derived. Zoom in for file names; select a node for
-          coupling details.
+          Import edges are colored by their importer community; node size grows with
+          connections. Louvain communities are spring-held into blobs and labeled in place.
+          Use Edges to hide the lines, zoom in for file names, or select a node for coupling
+          details.
         </p>
       </div>
       <div class="graph-actions">
+        <button
+          type="button"
+          class="ghost-button"
+          :class="{ active: showEdges }"
+          :disabled="displayGraph.nodes.length === 0"
+          :aria-pressed="showEdges"
+          title="Toggle import edges"
+          @click="toggleEdges"
+        >
+          Edges
+        </button>
         <button
           type="button"
           class="ghost-button"
@@ -1048,7 +1167,7 @@ onBeforeUnmount(() => {
           {{ displayGraph.edges.length }} edges
         </p>
         <p v-if="displayGraph.naming_error" class="graph-note">
-          AI naming failed: {{ displayGraph.naming_error }}
+          AI naming is unavailable; showing heuristic community names.
         </p>
         <p v-if="displayGraph.edges.length === 0" class="graph-note">
           No import relationships were resolved for the selected languages.

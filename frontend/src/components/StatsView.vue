@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import type { AnalyzeResult, Hotspot } from '../api/client'
 import QualityReport from './QualityReport.vue'
 import AIReview from './AIReview.vue'
+import ArchitectureRead from './ArchitectureRead.vue'
 import { communityColor, pastelAt } from '../colors'
 import { sourceUrl } from '../source'
 
@@ -185,8 +186,13 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
         <strong>{{ formatNumber(props.result.total_lines) }}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Source bytes</span>
-        <strong>{{ formatBytes(props.result.total_bytes) }}</strong>
+        <span
+          class="stat-label"
+          title="Only supported source files that were parsed. Excludes skipped files, binaries, dependencies, and build output."
+        >Parsed source size</span>
+        <strong :title="`${formatNumber(props.result.total_bytes)} bytes across ${formatNumber(props.result.files_parsed)} parsed files`">
+          {{ formatBytes(props.result.total_bytes) }}
+        </strong>
       </article>
       <article class="stat-card">
         <span class="stat-label">AST nodes</span>
@@ -217,6 +223,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
     <QualityReport :result="props.result" @select-path="focusPath" />
     <AIReview :result="props.result" @select-path="focusPath" />
+    <ArchitectureRead :result="props.result" />
 
     <div v-if="props.result.languages.length === 0" class="empty">
       No supported source files were found. Supported extensions include
@@ -237,7 +244,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2><span class="section-index">04</span>History &amp; hotspots</h2>
+          <h2><span class="section-index">05</span>History &amp; hotspots</h2>
           <span v-if="props.result.history.available">
             {{ props.result.history.total_commits }} commits · {{ props.result.history.changed_files }} changed files
           </span>
@@ -367,7 +374,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2><span class="section-index">05</span>Languages</h2>
+          <h2><span class="section-index">06</span>Languages</h2>
           <span>{{ formatNumber(props.result.languages.length) }}</span>
         </div>
         <div class="table-scroll">
@@ -403,7 +410,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2><span class="section-index">06</span>Code smells</h2>
+          <h2><span class="section-index">07</span>Code smells</h2>
           <label v-if="props.result.lint.available" class="table-filter">
             <span class="visually-hidden">Filter code smells</span>
             <input v-model="lintQuery" type="search" placeholder="Filter rule, path, or message…" />
@@ -481,7 +488,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
       <div class="table-block">
         <div class="table-heading">
-          <h2><span class="section-index">07</span>Largest parsed files</h2>
+          <h2><span class="section-index">08</span>Largest parsed files</h2>
           <label class="table-filter">
             <span class="visually-hidden">Filter parsed files</span>
             <input v-model="fileQuery" type="search" placeholder="Filter path or language…" />
