@@ -1,7 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import cytoscape, { type Core } from 'cytoscape'
+import {
+  forceCenter,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type Simulation,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from 'd3-force'
 import type { CodeGraph, Community, GraphEdge, GraphNode } from '../api/client'
+
+type SimulationGraphNode = SimulationNodeDatum & {
+  id: string
+  size: number
+}
+
+type SimulationGraphLink = SimulationLinkDatum<SimulationGraphNode> & {
+  weight: number
+}
 
 const props = defineProps<{
   graph: CodeGraph
@@ -13,6 +34,8 @@ const selectedLanguages = ref<string[]>([])
 const numberFormat = new Intl.NumberFormat()
 let cy: Core | null = null
 let resizeObserver: ResizeObserver | null = null
+let simulation: Simulation<SimulationGraphNode, SimulationGraphLink> | null = null
+const simulationNodes = new Map<string, SimulationGraphNode>()
 
 const languages = computed(() => {
   const counts = new Map<string, number>()
@@ -211,6 +234,20 @@ function fitGraph() {
   cy?.fit(undefined, 40)
 }
 
+function applySimulationPositions() {
+  if (!cy) return
+  const current = cy
+  current.batch(() => {
+    for (const node of simulationNodes.values()) {
+      if (node.x == null || node.y == null) continue
+      const element = current.getElementById(node.id)
+      if (element.nonempty()) {
+        element.position({ x: node.x, y: node.y })
+      }
+    }
+  })
+}
+
 let zoomFrame: number | null = null
 let lastEdgeZoom = -1
 
@@ -237,6 +274,9 @@ function updateEdgeWidths(force = false) {
 
 function destroyGraph() {
   selected.value = null
+  simulation?.stop()
+  simulation = null
+  simulationNodes.clear()
   if (zoomFrame !== null) {
     cancelAnimationFrame(zoomFrame)
     zoomFrame = null
@@ -257,17 +297,40 @@ async function renderGraph() {
   await nextTick()
   if (!container.value) return
   const graph = displayGraph.value
+  const width = container.value.clientWidth || 960
+  const height = container.value.clientHeight || 560
+  const nodeCount = Math.max(1, graph.nodes.length)
+  const initialNodes: SimulationGraphNode[] = graph.nodes.map((node, index) => {
+    const angle = (index / nodeCount) * Math.PI * 2
+    const radius = Math.min(width, height) * 0.3
+    return {
+      id: node.id,
+      size: nodeSize(node.degree),
+      x: width / 2 + Math.cos(angle) * radius,
+      y: height / 2 + Math.sin(angle) * radius,
+    }
+  })
+  for (const node of initialNodes) simulationNodes.set(node.id, node)
+  const links: SimulationGraphLink[] = graph.edges.map((edge) => ({
+    source: edge.source,
+    target: edge.target,
+    weight: edge.weight,
+  }))
 
   const elements = [
-    ...graph.nodes.map((node) => ({
-      data: {
-        id: node.id,
-        label: node.label,
-        degree: node.degree,
-        size: nodeSize(node.degree),
-        color: communityColor(node.community),
-      },
-    })),
+    ...graph.nodes.map((node) => {
+      const simulationNode = simulationNodes.get(node.id)
+      return {
+        data: {
+          id: node.id,
+          label: node.label,
+          degree: node.degree,
+          size: nodeSize(node.degree),
+          color: communityColor(node.community),
+        },
+        position: { x: simulationNode?.x ?? 0, y: simulationNode?.y ?? 0 },
+      }
+    }),
     ...graph.edges.map((edge, index) => ({
       data: {
         id: `edge-${index}`,
@@ -330,20 +393,44 @@ async function renderGraph() {
       },
     ],
     layout: {
-      name: 'cose',
-      animate: false,
-      randomize: true,
-      fit: true,
-      padding: 40,
-      nodeRepulsion: 8000,
-      idealEdgeLength: 90,
-      edgeElasticity: 100,
-      gravity: 0.3,
-      nestingFactor: 1.2,
-      componentSpacing: 70,
-      numIter: graph.nodes.length > 250 ? 350 : graph.nodes.length > 150 ? 500 : 1000,
+      name: 'preset',
+      fit: false,
     },
   })
+
+  simulation = forceSimulation<SimulationGraphNode>(initialNodes)
+    .force(
+      'link',
+      forceLink<SimulationGraphNode, SimulationGraphLink>(links)
+        .id((node) => node.id)
+        .distance((link) => 70 + 30 / Math.max(1, link.weight))
+        .strength(0.35),
+    )
+    .force(
+      'charge',
+      forceManyBody<SimulationGraphNode>()
+        .strength((node) => -120 - node.size * 10)
+        .distanceMax(700),
+    )
+    .force(
+      'collide',
+      forceCollide<SimulationGraphNode>()
+        .radius((node) => node.size / 2 + 8)
+        .iterations(1),
+    )
+    .force('center', forceCenter(width / 2, height / 2))
+    .force('x', forceX<SimulationGraphNode>(width / 2).strength(0.03))
+    .force('y', forceY<SimulationGraphNode>(height / 2).strength(0.03))
+    .alphaDecay(0.035)
+    .velocityDecay(0.36)
+    .stop()
+  for (let tick = 0; tick < 180; tick++) {
+    simulation.tick()
+  }
+  simulation.on('tick', applySimulationPositions)
+  applySimulationPositions()
+  cy.fit(undefined, 50)
+  updateEdgeWidths(true)
 
   cy.on('tap', 'node', (event) => {
     const node = displayGraph.value.nodes.find((entry) => entry.id === event.target.id())
@@ -354,8 +441,31 @@ async function renderGraph() {
       selected.value = null
     }
   })
+  cy.on('grab', 'node', (event) => {
+    const node = simulationNodes.get(event.target.id())
+    if (!node) return
+    const position = event.target.position()
+    node.x = position.x
+    node.y = position.y
+    node.fx = position.x
+    node.fy = position.y
+    simulation?.alpha(0.45).alphaTarget(0.25).restart()
+  })
+  cy.on('drag', 'node', (event) => {
+    const node = simulationNodes.get(event.target.id())
+    if (!node) return
+    const position = event.target.position()
+    node.fx = position.x
+    node.fy = position.y
+  })
+  cy.on('free', 'node', (event) => {
+    const node = simulationNodes.get(event.target.id())
+    if (!node) return
+    node.fx = null
+    node.fy = null
+    simulation?.alphaTarget(0)
+  })
   cy.on('zoom', scheduleEdgeWidths)
-  cy.one('layoutstop', () => updateEdgeWidths(true))
   lastEdgeZoom = -1
   updateEdgeWidths(true)
 
@@ -377,7 +487,8 @@ onBeforeUnmount(destroyGraph)
         <p>
           Arrows point from importer to imported file. Node size grows with connections. Color
           marks a Louvain community detected from the import topology; labels use its common
-          directory. Zoom in for file names; select a node for coupling details.
+          directory. Drag a node to pull its neighbors. Zoom in for file names; select a node for
+          coupling details.
         </p>
       </div>
       <button type="button" class="ghost-button" :disabled="displayGraph.nodes.length === 0" @click="fitGraph">

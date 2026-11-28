@@ -14,8 +14,107 @@ const errorMessage = ref('')
 const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
 
+type HistoryEntry = {
+  id: string
+  timestamp: number
+  result: AnalyzeResult
+}
+
+const HISTORY_KEY = 'mammut:history:v1'
+const MAX_HISTORY = 5
+const history = ref<HistoryEntry[]>(loadHistory())
 const numberFormat = new Intl.NumberFormat()
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
 let eventSource: EventSource | null = null
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(isHistoryEntry).slice(0, MAX_HISTORY)
+  } catch {
+    return []
+  }
+}
+
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  if (!value || typeof value !== 'object') return false
+  const entry = value as Partial<HistoryEntry>
+  const analysis = entry.result
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.timestamp === 'number' &&
+    !!analysis &&
+    typeof analysis.repo_url === 'string' &&
+    Array.isArray(analysis.languages) &&
+    Array.isArray(analysis.files) &&
+    Array.isArray(analysis.graph?.nodes) &&
+    Array.isArray(analysis.graph?.edges) &&
+    Array.isArray(analysis.lint?.findings)
+  )
+}
+
+function persistHistory() {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value))
+      return
+    } catch {
+      history.value = history.value.slice(0, Math.max(0, history.value.length - 1))
+      if (history.value.length === 0) break
+    }
+  }
+  try {
+    localStorage.removeItem(HISTORY_KEY)
+  } catch {
+    // Storage is unavailable; history remains in-memory.
+  }
+}
+
+function rememberAnalysis(analysis: AnalyzeResult) {
+  const key = `${analysis.repo_url}@${analysis.commit}`
+  const entry: HistoryEntry = {
+    id: `${Date.now()}-${analysis.commit.slice(0, 8)}`,
+    timestamp: Date.now(),
+    result: analysis,
+  }
+  history.value = [
+    entry,
+    ...history.value.filter((item) => `${item.result.repo_url}@${item.result.commit}` !== key),
+  ].slice(0, MAX_HISTORY)
+  persistHistory()
+}
+
+function clearHistory() {
+  history.value = []
+  try {
+    localStorage.removeItem(HISTORY_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+function openHistory(entry: HistoryEntry) {
+  stopStream()
+  loading.value = false
+  errorMessage.value = ''
+  job.value = null
+  result.value = entry.result
+  repoUrl.value = entry.result.repo_url
+}
+
+function shortCommit(commit: string): string {
+  return commit.slice(0, 8)
+}
+
+function historyMeta(entry: HistoryEntry): string {
+  return `${dateFormat.format(entry.timestamp)} · ${shortCommit(entry.result.commit)} · ${numberFormat.format(entry.result.files_parsed)} files · ${numberFormat.format(entry.result.lint.total)} smells`
+}
 
 const progressPercent = computed(() => {
   if (!job.value || job.value.files_total === 0) return null
@@ -33,6 +132,8 @@ const progressLabel = computed(() => {
     case 'parsing':
       if (!job.value.files_total) return 'Parsing files…'
       return `Parsing ${numberFormat.format(job.value.files_done)} / ${numberFormat.format(job.value.files_total)} files`
+    case 'linting':
+      return 'Running Semgrep code-smell rules…'
     case 'finalizing':
       return 'Building graph and communities…'
     case 'complete':
@@ -91,6 +192,7 @@ async function analyze() {
         if (update.result) {
           result.value = update.result
           loading.value = false
+          rememberAnalysis(update.result)
         } else {
           fail('Analysis completed without a result.')
           return
@@ -149,6 +251,21 @@ onBeforeUnmount(stopStream)
       </div>
       <p class="hint">Public HTTP(S) URLs only. Clones are shallow and deleted after analysis.</p>
     </form>
+
+    <section v-if="history.length > 0" class="history">
+      <div class="history-heading">
+        <h2>Recent analyses</h2>
+        <button type="button" class="ghost-button" @click="clearHistory">Clear</button>
+      </div>
+      <ul class="history-list">
+        <li v-for="entry in history" :key="entry.id">
+          <button type="button" class="history-item" @click="openHistory(entry)">
+            <span class="history-repo">{{ entry.result.repo_url }}</span>
+            <span class="history-meta">{{ historyMeta(entry) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
 
     <div v-if="loading" class="progress-card" role="status" aria-live="polite">
       <div class="progress-heading">

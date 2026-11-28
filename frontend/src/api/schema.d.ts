@@ -130,7 +130,7 @@ export interface components {
             /** @description Final analysis, present when state is complete */
             result?: components["schemas"]["Result"];
             /** @enum {string} */
-            state: "queued" | "cloning" | "scanning" | "parsing" | "finalizing" | "complete" | "error";
+            state: "queued" | "cloning" | "scanning" | "parsing" | "linting" | "finalizing" | "complete" | "error";
         };
         Community: {
             /**
@@ -215,6 +215,17 @@ export interface components {
             nodes: number;
             /** @description Path relative to the repository root */
             path: string;
+        };
+        Finding: {
+            category: string;
+            /** Format: int64 */
+            end_line: number;
+            message: string;
+            path: string;
+            rule_id: string;
+            severity: string;
+            /** Format: int64 */
+            start_line: number;
         };
         Graph: {
             /** @description Louvain communities, largest first */
@@ -325,6 +336,21 @@ export interface components {
             /** Format: int64 */
             nodes: number;
         };
+        Report: {
+            /** @description Whether the Semgrep CLI was found */
+            available: boolean;
+            /** @description Semgrep invocation or parse failure */
+            error?: string;
+            findings: components["schemas"]["Finding"][];
+            rules: components["schemas"]["RuleCount"][];
+            /**
+             * Format: int64
+             * @description All findings before presentation capping
+             */
+            total: number;
+            /** @description Whether findings were capped for the UI */
+            truncated: boolean;
+        };
         Result: {
             /**
              * Format: uri
@@ -367,6 +393,8 @@ export interface components {
             graph: components["schemas"]["Graph"];
             /** @description Per-language totals, sorted by lines */
             languages: components["schemas"]["LanguageStats"][];
+            /** @description Semgrep code-smell findings */
+            lint: components["schemas"]["Report"];
             /** @description Repository that was analyzed */
             repo_url: string;
             /**
@@ -384,6 +412,13 @@ export interface components {
              * @description Tree-sitter nodes across parsed files
              */
             total_nodes: number;
+        };
+        RuleCount: {
+            /** Format: int64 */
+            count: number;
+            message: string;
+            rule_id: string;
+            severity: string;
         };
     };
     responses: never;

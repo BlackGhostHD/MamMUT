@@ -40,6 +40,7 @@ type Result struct {
 	Languages         []LanguageStats `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
 	Files             []FileStats     `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
 	FileListTruncated bool            `json:"file_list_truncated" doc:"Whether the per-file list was capped at 200 rows"`
+	Lint              semgrep.Report  `json:"lint" nullable:"false" doc:"Semgrep code-smell findings"`
 	Graph             Graph           `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
 	DurationMS        int64           `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
 }

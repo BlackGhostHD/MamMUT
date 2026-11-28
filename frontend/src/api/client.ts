@@ -11,6 +11,9 @@ export type CodeGraph = AnalyzeResult['graph']
 export type GraphNode = CodeGraph['nodes'][number]
 export type GraphEdge = CodeGraph['edges'][number]
 export type Community = CodeGraph['communities'][number]
+export type LintReport = AnalyzeResult['lint']
+export type LintFinding = LintReport['findings'][number]
+export type LintRuleCount = LintReport['rules'][number]
 
 export type AnalyzeJob =
   paths['/api/analyze/jobs/{id}']['get']['responses'][200]['content']['application/json']

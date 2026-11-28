@@ -5,7 +5,8 @@ repository URL and the backend clones it, parses supported files with
 tree-sitter, and returns per-language and per-file statistics plus a file-level
 dependency graph.
 
-The graph renders with Cytoscape (lazy-loaded), using a force layout. Node size
+The graph renders with Cytoscape (lazy-loaded) and a live d3-force simulation:
+dragging a node reheats the layout so its neighbors spring around it. Node size
 grows with import connections; color marks a Louvain community detected from the
 import topology. Community labels are directory-derived for readability. Language
 chips filter the graph to a subset of languages and recompute displayed degrees,
@@ -16,6 +17,14 @@ resolved imports) are omitted and reported below the graph.
 The per-file table shows the 200 largest files. The rendered graph is capped at
 300 connected files and 2,000 edges, with a notice when capped; parsing and
 language stats remain complete.
+
+Semgrep findings render in a Code smells table with severity, rule, location, and
+message, plus per-rule counts. If Semgrep is unavailable, the section reports the
+install hint instead.
+
+Completed analyses are kept in `localStorage` (last five per browser, deduplicated
+by repository + commit). The Recent analyses list reopens a stored result without
+re-running the backend; Clear removes the local history.
 
 Analysis runs through the async job API: the UI starts a job, opens an
 `EventSource` on `/api/analyze/jobs/{id}/events`, and updates the progress bar

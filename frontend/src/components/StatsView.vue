@@ -29,6 +29,10 @@ function formatBytes(value: number): string {
 function shortCommit(commit: string): string {
   return commit.slice(0, 12)
 }
+
+function severityClass(severity: string): string {
+  return severity.toLowerCase()
+}
 </script>
 
 <template>
@@ -66,6 +70,10 @@ function shortCommit(commit: string): string {
       <article class="stat-card">
         <span class="stat-label">Files visited</span>
         <strong>{{ formatNumber(props.result.files_visited) }}</strong>
+      </article>
+      <article class="stat-card" :class="{ alert: props.result.lint.total > 0 }">
+        <span class="stat-label">Code smells</span>
+        <strong>{{ formatNumber(props.result.lint.total) }}</strong>
       </article>
     </div>
 
@@ -113,6 +121,70 @@ function shortCommit(commit: string): string {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div class="table-block">
+        <div class="table-heading">
+          <h2>Code smells</h2>
+          <span v-if="props.result.lint.available">
+            {{ formatNumber(props.result.lint.total) }} findings
+          </span>
+          <span v-else>Semgrep unavailable</span>
+        </div>
+
+        <div v-if="!props.result.lint.available" class="lint-message">
+          Install <code>semgrep</code> or <code>uvx</code> to enable code-smell checks.
+          <span v-if="props.result.lint.error">{{ props.result.lint.error }}</span>
+        </div>
+        <template v-else>
+          <div v-if="props.result.lint.error" class="lint-message">
+            {{ props.result.lint.error }}
+          </div>
+          <div v-if="props.result.lint.total === 0" class="lint-message">
+            No code-smell findings.
+          </div>
+          <template v-else>
+            <ul class="rule-chips">
+              <li v-for="rule in props.result.lint.rules" :key="rule.rule_id">
+                <code>{{ rule.rule_id }}</code>
+                <span>{{ formatNumber(rule.count) }}</span>
+              </li>
+            </ul>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Rule</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(finding, index) in props.result.lint.findings"
+                    :key="`${finding.rule_id}-${finding.path}-${finding.start_line}-${index}`"
+                  >
+                    <td>
+                      <span class="severity" :class="severityClass(finding.severity)">
+                        {{ finding.severity }}
+                      </span>
+                    </td>
+                    <td><code>{{ finding.rule_id }}</code></td>
+                    <td class="lint-location">
+                      <code>{{ finding.path }}:{{ finding.start_line }}</code>
+                    </td>
+                    <td class="lint-message-cell">{{ finding.message }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-if="props.result.lint.truncated" class="hint">
+              Showing {{ formatNumber(props.result.lint.findings.length) }} of
+              {{ formatNumber(props.result.lint.total) }} findings.
+            </p>
+          </template>
+        </template>
       </div>
 
       <div class="table-block">
