@@ -470,6 +470,12 @@ export interface components {
             commits: number;
             month: string;
         };
+        ParseErrorFile: {
+            /** Format: int64 */
+            error_nodes: number;
+            language: string;
+            path: string;
+        };
         Period: {
             /** Format: int64 */
             additions: number;
@@ -517,6 +523,8 @@ export interface components {
             error_nodes: number;
             /** @description Whether the per-file list was capped at 200 rows */
             file_list_truncated: boolean;
+            /** @description All parsed source paths, independent of the display cap */
+            file_paths: string[];
             /** @description Largest parsed files by node count */
             files: components["schemas"]["FileStats"][];
             /**
@@ -542,6 +550,8 @@ export interface components {
             languages: components["schemas"]["LanguageStats"][];
             /** @description Semgrep code-smell findings */
             lint: components["schemas"]["Report"];
+            /** @description Top files with parser ERROR/MISSING nodes, independent of the file-list cap */
+            parse_error_files: components["schemas"]["ParseErrorFile"][];
             /** @description Repository that was analyzed */
             repo_url: string;
             /**
@@ -576,6 +586,14 @@ export interface components {
              * @example //schemas/ReviewFacts.json
              */
             readonly $schema?: string;
+            /** Format: int64 */
+            after_commits: number;
+            /** Format: int64 */
+            after_files: number;
+            /** Format: int64 */
+            before_commits: number;
+            /** Format: int64 */
+            before_files: number;
             commit: string;
             communities: components["schemas"]["ReviewCluster"][] | null;
             cycles: (string[] | null)[] | null;

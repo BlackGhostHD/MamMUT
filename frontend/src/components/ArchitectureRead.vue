@@ -85,6 +85,15 @@ const props = defineProps<{
   result: AnalyzeResult
 }>()
 
+const emit = defineEmits<{
+  selectPath: [path: string]
+}>()
+
+function selectEvidence(text: string): void {
+  const path = text.split(' → ')[0].split(' · ')[0].trim()
+  if (path) emit('selectPath', path)
+}
+
 const LAYER_DEFS: Record<LayerKey, LayerDefinition> = {
   presentation: {
     key: 'presentation',
@@ -568,7 +577,11 @@ function edgeExamples(edges: GraphEdge[]): string[] {
     .map((edge) => `${edge.source} → ${edge.target} · ${plural(weightOf(edge), 'ref')}`)
 }
 
-const allPaths = computed(() => (props.result.files ?? []).map((file) => file.path))
+const allPaths = computed(() =>
+  props.result.file_paths?.length
+    ? props.result.file_paths
+    : (props.result.files ?? []).map((file) => file.path),
+)
 const sourcePaths = computed(() => allPaths.value.filter((path) => !isTestPath(path)))
 const testPaths = computed(() => allPaths.value.filter((path) => isTestPath(path)))
 const analyzedFiles = computed(() => allPaths.value.length)
@@ -1218,7 +1231,9 @@ const fallbackDetail = computed(() => {
               <p class="pattern-hint">{{ pattern.hint }}</p>
               <ul v-if="pattern.examples.length" class="pattern-examples">
                 <li v-for="(example, exampleIndex) in pattern.examples" :key="exampleIndex">
-                  <code>{{ example }}</code>
+                  <button type="button" @click="emit('selectPath', example)">
+                    <code>{{ example }}</code>
+                  </button>
                 </li>
               </ul>
             </article>
@@ -1253,7 +1268,9 @@ const fallbackDetail = computed(() => {
               </ul>
               <ul v-if="risk.examples.length" class="risk-examples">
                 <li v-for="(example, exampleIndex) in risk.examples" :key="exampleIndex">
-                  <code>{{ example }}</code>
+                  <button type="button" @click="selectEvidence(example)">
+                    <code>{{ example }}</code>
+                  </button>
                 </li>
               </ul>
             </article>

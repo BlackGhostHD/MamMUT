@@ -39,10 +39,10 @@ Completed analyses are kept in `localStorage` (last five per browser, deduplicat
 by repository + commit). The Recent analyses list reopens a stored result without
 re-running the backend; Clear removes the local history.
 
-**Artemis demo** uses `public/demo/artemis.json`, a cached full analysis of
-`ls1intum/Artemis` plus a cached AI assessment. It replays the initial analysis
-steps and a short simulated LLM assessment without cloning, calling a model, or
-writing to history.
+**Cached demos** live in `public/demo/`: Artemis, Django and Spring Framework.
+Each has a full analysis and a cached AI assessment; the UI replays the initial
+analysis steps and a short simulated assessment without cloning, calling a model,
+or writing to history.
 
 Analysis runs through the async job API: the UI starts a job, opens an
 `EventSource` on `/api/analyze/jobs/{id}/events`, and renders all analysis steps

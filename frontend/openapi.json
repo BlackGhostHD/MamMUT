@@ -857,6 +857,27 @@
         ],
         "type": "object"
       },
+      "ParseErrorFile": {
+        "additionalProperties": false,
+        "properties": {
+          "error_nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "language",
+          "error_nodes"
+        ],
+        "type": "object"
+      },
       "Period": {
         "additionalProperties": false,
         "properties": {
@@ -961,6 +982,13 @@
             "description": "Whether the per-file list was capped at 200 rows",
             "type": "boolean"
           },
+          "file_paths": {
+            "description": "All parsed source paths, independent of the display cap",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "files": {
             "description": "Largest parsed files by node count",
             "items": {
@@ -1002,6 +1030,13 @@
             "$ref": "#/components/schemas/Report",
             "description": "Semgrep code-smell findings"
           },
+          "parse_error_files": {
+            "description": "Top files with parser ERROR/MISSING nodes, independent of the file-list cap",
+            "items": {
+              "$ref": "#/components/schemas/ParseErrorFile"
+            },
+            "type": "array"
+          },
           "repo_url": {
             "description": "Repository that was analyzed",
             "type": "string"
@@ -1032,8 +1067,10 @@
           "total_bytes",
           "total_nodes",
           "error_nodes",
+          "parse_error_files",
           "languages",
           "files",
+          "file_paths",
           "file_list_truncated",
           "lint",
           "history",
@@ -1080,6 +1117,22 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "after_commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "after_files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "before_commits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "before_files": {
+            "format": "int64",
+            "type": "integer"
           },
           "commit": {
             "type": "string"
@@ -1158,6 +1211,10 @@
           "total_lines",
           "error_nodes",
           "languages",
+          "before_commits",
+          "before_files",
+          "after_commits",
+          "after_files",
           "lint_rules",
           "hotspots",
           "communities",

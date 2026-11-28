@@ -12,7 +12,7 @@ const emit = defineEmits<{
 }>()
 
 type Severity = 'error' | 'warning' | 'info'
-type Category = 'lint' | 'hotspot' | 'community' | 'cycle' | 'parse'
+type Category = 'lint' | 'hotspot' | 'community' | 'cycle' | 'parse' | 'architecture'
 type Hotspot = AnalyzeResult['history']['hotspots'][number]
 type Community = AnalyzeResult['graph']['communities'][number]
 type GraphNode = AnalyzeResult['graph']['nodes'][number]
@@ -42,6 +42,7 @@ const CATEGORY_LABELS: Record<Category, string> = {
   community: 'Community',
   cycle: 'Cycle',
   parse: 'Parse',
+  architecture: 'Architecture',
 }
 
 /*
@@ -51,14 +52,16 @@ const CATEGORY_LABELS: Record<Category, string> = {
  * gets a full top-eight list.
  */
 const CATEGORY_LIMITS: Record<Category, number> = {
-  lint: 4,
+  lint: 2,
   hotspot: 2,
   community: 2,
   cycle: 2,
   parse: 1,
+  architecture: 3,
 }
 
 const CATEGORY_ORDER: Record<Category, number> = {
+  architecture: -1,
   parse: 0,
   lint: 1,
   community: 2,
@@ -120,9 +123,28 @@ function scoreWith(severity: Severity, subscore: number): number {
   return SEVERITY_BASE[severity] + Math.min(MAX_SUBSCORE, Math.max(0, Math.round(subscore)))
 }
 
+function monthsBetween(start: string, end: string): number {
+  const startMs = Date.parse(start)
+  const endMs = Date.parse(end)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0.5
+  return Math.max(0.5, (endMs - startMs) / (1000 * 60 * 60 * 24 * 30.44))
+}
+
+const periodMonths = computed(() => {
+  const history = props.result.history
+  const first = history.first_commit || '2024-01-01'
+  const last = history.last_commit || new Date().toISOString().slice(0, 10)
+  return {
+    before: monthsBetween(first < '2024-01-01' ? '2024-01-01' : first, history.cutoff),
+    after: monthsBetween(history.cutoff, last),
+  }
+})
+
 function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
-  if (hotspot.after > hotspot.before) return 'emerging'
-  if (hotspot.after < hotspot.before) return 'cooling'
+  const beforeRate = hotspot.before / periodMonths.value.before
+  const afterRate = hotspot.after / periodMonths.value.after
+  if (afterRate > beforeRate * 1.15) return 'emerging'
+  if (beforeRate > afterRate * 1.15) return 'cooling'
   return 'steady'
 }
 
@@ -138,6 +160,34 @@ function isMaterialCommunity(community: Community): boolean {
   const lowCohesion = community.cohesion < LOW_COHESION
   const highExternal = community.external_edges >= HIGH_EXTERNAL_EDGES
   return (lowCohesion && community.external_edges >= 2) || highExternal
+}
+
+type ArchLayer = 'presentation' | 'application' | 'domain' | 'infrastructure' | 'crosscutting'
+
+function isTestLikePath(path: string): boolean {
+  return /(^|\/)(__tests__|__mocks__|tests?|specs?|fixtures?)(\/|$)/i.test(path) ||
+    /(_test\.go$|\.test\.|\.spec\.)/i.test(path)
+}
+
+function architectureLayer(path: string): ArchLayer | null {
+  if (isTestLikePath(path)) return null
+  const words = path.toLowerCase().split('/')
+  const rules: Array<[ArchLayer, RegExp]> = [
+    ['infrastructure', /^(infra|infrastructure|persistence|db|database|orm|storage|migrations?)$/],
+    ['domain', /^(domain|domains|model|models|entity|entities|aggregate|aggregates|valueobjects?)$/],
+    ['presentation', /^(presentation|web|controller|controllers|endpoint|endpoints|route|routes|handler|handlers|view|views|page|pages|component|components|ui|screens?)$/],
+    ['infrastructure', /^(repositories?|repo|repos|dao|daos|adapters?|gateways?|drivers?|clients?)$/],
+    ['application', /^(application|services?|usecases?|interactors?|commands?|queries|workflows?|managers?|ports?)$/],
+    ['crosscutting', /^(config|configs|middleware|middlewares|utils?|common|shared|constants?|types?|errors?)$/],
+  ]
+  for (const part of [...words].reverse()) {
+    for (const [layer, pattern] of rules) if (pattern.test(part)) return layer
+  }
+  return null
+}
+
+function isPersistencePath(path: string): boolean {
+  return /(^|\/)(persistence|repositories?|repos?|dao|daos|db|database|orm|storage|migrations?)(\/|$)/i.test(path)
 }
 
 function compareQuality(a: QualityItem, b: QualityItem): number {
@@ -161,15 +211,20 @@ function compareQuality(a: QualityItem, b: QualityItem): number {
 function selectFixFirst(candidates: QualityItem[]): QualityItem[] {
   const ranked = [...candidates].sort(compareQuality)
 
-  // Every error is more urgent than every warning or info signal, so errors
-  // reserve their slots before category diversity is applied.
-  const selected = ranked
-    .filter((item) => item.severity === 'error')
-    .slice(0, MAX_FIX_FIRST)
-  const selectedIds = new Set(selected.map((item) => item.id))
+  // Errors are still urgent, but category caps apply to them too. Otherwise a
+  // repository with many parser/cycle errors produces eight variants of the
+  // same structural issue and buries architecture findings.
+  const selected: QualityItem[] = []
+  const selectedIds = new Set<string>()
   const counts = new Map<Category, number>()
-  for (const item of selected) {
-    counts.set(item.category, (counts.get(item.category) ?? 0) + 1)
+  for (const item of ranked) {
+    if (item.severity !== 'error') continue
+    const count = counts.get(item.category) ?? 0
+    if (count >= CATEGORY_LIMITS[item.category]) continue
+    selected.push(item)
+    selectedIds.add(item.id)
+    counts.set(item.category, count + 1)
+    if (selected.length >= MAX_FIX_FIRST) break
   }
 
   for (const item of ranked) {
@@ -243,15 +298,24 @@ const communityRepresentatives = computed(() => {
 
 function worstParseFile(language?: string): { path: string; errorNodes: number } | null {
   let worst: { path: string; errorNodes: number } | null = null
-  for (const file of props.result.files) {
-    if (file.error_nodes <= 0) continue
+  const candidates = [
+    ...(props.result.parse_error_files ?? []).map((file) => ({
+      path: file.path,
+      language: file.language,
+      errorNodes: file.error_nodes,
+    })),
+    ...props.result.files
+      .filter((file) => file.error_nodes > 0)
+      .map((file) => ({ path: file.path, language: file.language, errorNodes: file.error_nodes })),
+  ]
+  for (const file of candidates) {
     if (language && file.language !== language) continue
     if (
       !worst ||
-      file.error_nodes > worst.errorNodes ||
-      (file.error_nodes === worst.errorNodes && compareText(file.path, worst.path) < 0)
+      file.errorNodes > worst.errorNodes ||
+      (file.errorNodes === worst.errorNodes && compareText(file.path, worst.path) < 0)
     ) {
-      worst = { path: file.path, errorNodes: file.error_nodes }
+      worst = { path: file.path, errorNodes: file.errorNodes }
     }
   }
   return worst
@@ -265,6 +329,8 @@ const allCandidates = computed<QualityItem[]>(() => {
   // signal when nothing more serious exists.
   for (const [index, finding] of lint.findings.entries()) {
     const severity = severityOf(finding.severity)
+    const ruleId = finding.rule_id.toLowerCase()
+    if (severity === 'info' || /(todo|console|print|loose-equality)/.test(ruleId)) continue
     const ruleCount = lintRuleCounts.value.get(finding.rule_id) ?? 1
     const line = finding.start_line > 0 ? finding.start_line : 1
     items.push({
@@ -346,6 +412,61 @@ const allCandidates = computed<QualityItem[]>(() => {
     })
   }
 
+  // Architecture: dependency-direction violations get headline priority over
+  // broad lint noise. The graph supplies the exact file paths.
+  const layerEdges = (props.result.graph.edges ?? []).flatMap((edge) => {
+    const from = architectureLayer(edge.source)
+    const to = architectureLayer(edge.target)
+    return from && to ? [{ ...edge, from, to }] : []
+  })
+  const domainInfra = layerEdges.filter((edge) => edge.from === 'domain' && edge.to === 'infrastructure')
+  if (domainInfra.length > 0) {
+    const first = [...domainInfra].sort((a, b) => b.weight - a.weight || compareText(a.source, b.source))[0]
+    items.push({
+      id: 'architecture:domain-infrastructure',
+      category: 'architecture',
+      severity: 'error',
+      score: scoreWith('error', 1900 + Math.min(domainInfra.length * 20, 99)),
+      title: 'Domain depends on infrastructure',
+      evidence: `${formatNumber(domainInfra.length)} import ${domainInfra.length === 1 ? 'edge' : 'edges'} point from domain/model code to persistence details. Example: ${first.source} → ${first.target}`,
+      path: first.source,
+      location: first.source,
+    })
+  }
+  const presentationPersistence = layerEdges.filter(
+    (edge) => edge.from === 'presentation' && edge.to === 'infrastructure' && isPersistencePath(edge.target),
+  )
+  if (presentationPersistence.length > 0) {
+    const first = [...presentationPersistence].sort((a, b) => b.weight - a.weight || compareText(a.source, b.source))[0]
+    items.push({
+      id: 'architecture:presentation-persistence',
+      category: 'architecture',
+      severity: 'error',
+      score: scoreWith('error', 1850 + Math.min(presentationPersistence.length * 20, 99)),
+      title: 'Presentation bypasses application layer',
+      evidence: `${formatNumber(presentationPersistence.length)} direct presentation→persistence ${presentationPersistence.length === 1 ? 'edge' : 'edges'}. Example: ${first.source} → ${first.target}`,
+      path: first.source,
+      location: first.source,
+    })
+  }
+  const weakCommunities = props.result.graph.communities.filter(
+    (community) => community.size >= 3 && community.external_edges > community.internal_edges,
+  )
+  if (weakCommunities.length > 0) {
+    const top = [...weakCommunities].sort((a, b) => b.external_edges - a.external_edges)[0]
+    const representative = communityRepresentatives.value.get(top.id)
+    items.push({
+      id: 'architecture:weak-seams',
+      category: 'architecture',
+      severity: 'warning',
+      score: scoreWith('warning', 1500 + Math.min(top.external_edges * 10, 499)),
+      title: 'Community boundaries are leaky',
+      evidence: `${formatNumber(weakCommunities.length)} communities have more external than internal edges. Highest: ${top.label} · ${formatNumber(top.external_edges)} external.`,
+      path: representative,
+      location: representative,
+    })
+  }
+
   // Parse errors: one repository-wide item plus per-language evidence when
   // either is material enough to affect confidence in the analysis.
   const totalErrors = props.result.error_nodes
@@ -356,9 +477,9 @@ const allCandidates = computed<QualityItem[]>(() => {
     (totalErrors > 0 && totalErrorRatio >= PARSE_ERROR_MATERIAL_RATIO)
   ) {
     const severity: Severity =
-      totalErrors >= 25 || totalErrorRatio >= 0.005 ? 'error' : 'warning'
+      totalErrorRatio >= 0.005 ? 'error' : totalErrorRatio >= 0.001 ? 'warning' : 'info'
     const worst = worstParseFile()
-    items.push({
+    if (worst) items.push({
       id: 'parse:total',
       category: 'parse',
       severity,
@@ -378,9 +499,9 @@ const allCandidates = computed<QualityItem[]>(() => {
     const languageRatio = language.error_nodes / Math.max(language.nodes, 1)
     if (language.error_nodes < 3 && languageRatio < PARSE_ERROR_MATERIAL_RATIO) continue
     const severity: Severity =
-      language.error_nodes >= 20 || languageRatio >= 0.005 ? 'error' : 'warning'
+      languageRatio >= 0.005 ? 'error' : languageRatio >= 0.001 ? 'warning' : 'info'
     const worst = worstParseFile(language.name)
-    items.push({
+    if (worst) items.push({
       id: `parse:language:${language.id}`,
       category: 'parse',
       severity,
@@ -870,6 +991,11 @@ function exportMarkdown() {
 
 .category-parse {
   color: var(--error);
+}
+
+.category-architecture {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 55%, var(--border));
 }
 
 .evidence-cell {

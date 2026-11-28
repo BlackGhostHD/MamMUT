@@ -20,6 +20,8 @@ const emit = defineEmits<{
 const review = ref<AIReview | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
+const retryMessage = ref('')
+const MAX_REVIEW_ATTEMPTS = 3
 let demoTimer: ReturnType<typeof setTimeout> | null = null
 
 function simulateCachedReview() {
@@ -44,6 +46,10 @@ function buildFacts(): ReviewFacts {
     total_lines: result.total_lines,
     error_nodes: result.error_nodes,
     languages: result.languages.slice(0, 5).map((language) => language.name),
+    before_commits: result.history.before.commits,
+    before_files: result.history.before.files_changed,
+    after_commits: result.history.after.commits,
+    after_files: result.history.after.files_changed,
     lint_rules: result.lint.rules.slice(0, 5).map((rule) => ({
       rule_id: rule.rule_id,
       count: rule.count,
@@ -65,6 +71,10 @@ function buildFacts(): ReviewFacts {
   }
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function runReview() {
   if (loading.value) return
   if (props.demo) {
@@ -73,22 +83,35 @@ async function runReview() {
   }
   loading.value = true
   errorMessage.value = ''
+  retryMessage.value = ''
   review.value = null
+  let lastError = 'AI review failed.'
   try {
-    const { data, error, response } = await requestAIReview(buildFacts())
-    if (error || !data) {
-      errorMessage.value =
-        error?.detail ?? error?.title ?? `AI review failed (${response.status}).`
-      return
+    for (let attempt = 1; attempt <= MAX_REVIEW_ATTEMPTS; attempt++) {
+      try {
+        const { data, error, response } = await requestAIReview(buildFacts())
+        if (!error && data?.summary) {
+          review.value = data
+          errorMessage.value = data.error ?? ''
+          return
+        }
+        lastError =
+          data?.error ??
+          error?.detail ??
+          error?.title ??
+          `AI review failed (${response.status}).`
+      } catch (cause) {
+        lastError = cause instanceof Error ? cause.message : 'AI review failed.'
+      }
+      if (attempt < MAX_REVIEW_ATTEMPTS) {
+        retryMessage.value = `Retrying assessment (${attempt + 1}/${MAX_REVIEW_ATTEMPTS})…`
+        await wait(700 * attempt)
+      }
     }
-    review.value = data
-    if (data.error) {
-      errorMessage.value = data.error
-    }
-  } catch (cause) {
-    errorMessage.value = cause instanceof Error ? cause.message : 'AI review failed.'
+    errorMessage.value = lastError
   } finally {
     loading.value = false
+    retryMessage.value = ''
   }
 }
 
@@ -149,7 +172,7 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="ai-loading" role="status">
       <span class="ai-spinner"></span>
-      {{ props.demo ? 'Replaying the cached architecture assessment…' : 'Reviewing the evidence with deepseek-v4-flash-0731…' }}
+      {{ retryMessage || (props.demo ? 'Replaying the cached architecture assessment…' : 'Reviewing the evidence with deepseek-v4-flash-0731…') }}
       <span v-if="props.demo" class="ai-demo-track" aria-hidden="true"><span></span></span>
     </div>
 

@@ -12,6 +12,7 @@ const DependencyGraph = defineAsyncComponent(() => import('./DependencyGraph.vue
 const props = defineProps<{
   result: AnalyzeResult
   demo?: boolean
+  demoLabel?: string
   demoReview?: AIReviewData | null
 }>()
 
@@ -34,6 +35,73 @@ const activityMax = computed(() => Math.max(1, ...activity.value.map((point) => 
 const hotspotMax = computed(() =>
   Math.max(1, ...(props.result.history.hotspots ?? []).slice(0, 15).map((hotspot) => hotspot.commits)),
 )
+
+function monthsBetween(start: string, end: string): number {
+  const startMs = Date.parse(start)
+  const endMs = Date.parse(end)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0.5
+  return Math.max(0.5, (endMs - startMs) / (1000 * 60 * 60 * 24 * 30.44))
+}
+
+const periodMonths = computed(() => {
+  const history = props.result.history
+  const first = history.first_commit || '2024-01-01'
+  const last = history.last_commit || new Date().toISOString().slice(0, 10)
+  return {
+    before: monthsBetween(first < '2024-01-01' ? '2024-01-01' : first, history.cutoff),
+    after: monthsBetween(history.cutoff, last),
+  }
+})
+
+function hotspotRates(hotspot: Hotspot): { before: number; after: number } {
+  return {
+    before: hotspot.before / periodMonths.value.before,
+    after: hotspot.after / periodMonths.value.after,
+  }
+}
+
+function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
+  const rates = hotspotRates(hotspot)
+  if (rates.after > rates.before * 1.15) return 'emerging'
+  if (rates.before > rates.after * 1.15) return 'cooling'
+  return 'steady'
+}
+
+const drift = computed(() => {
+  const before = props.result.history.before
+  const after = props.result.history.after
+  const emerging = (props.result.history.hotspots ?? [])
+    .filter((hotspot) => hotspot.after >= 2 && hotspotTrend(hotspot) === 'emerging')
+    .sort(
+      (a, b) =>
+        (b.after / periodMonths.value.after - b.before / periodMonths.value.before) -
+          (a.after / periodMonths.value.after - a.before / periodMonths.value.before) ||
+        b.after - a.after ||
+        a.path.localeCompare(b.path),
+    )
+    .slice(0, 3)
+  const cooling = (props.result.history.hotspots ?? [])
+    .filter((hotspot) => hotspot.before >= 2 && hotspotTrend(hotspot) === 'cooling')
+    .sort(
+      (a, b) =>
+        (b.before / periodMonths.value.before - b.after / periodMonths.value.after) -
+          (a.before / periodMonths.value.before - a.after / periodMonths.value.after) ||
+        b.before - a.before ||
+        a.path.localeCompare(b.path),
+    )
+    .slice(0, 2)
+  return {
+    commitDelta: after.commits - before.commits,
+    fileDelta: after.files_changed - before.files_changed,
+    emerging,
+    cooling,
+  }
+})
+
+function signed(value: number): string {
+  if (value === 0) return '0'
+  return `${value > 0 ? '+' : ''}${numberFormat.format(value)}`
+}
 const maxLintRule = computed(() =>
   Math.max(1, ...props.result.lint.rules.slice(0, 10).map((rule) => rule.count)),
 )
@@ -77,12 +145,14 @@ const coChangePairs = computed(() => {
 })
 
 const focusedPath = ref('')
+const missingFocusPath = ref('')
 const fileQuery = ref('')
 const lintQuery = ref('')
 const themeTick = ref(0)
 const graphAnchor = ref<HTMLElement | null>(null)
 
 function focusPath(path: string) {
+  missingFocusPath.value = props.result.graph.nodes.some((node) => node.id === path) ? '' : path
   focusedPath.value = ''
   void nextTick(() => {
     focusedPath.value = path
@@ -153,17 +223,12 @@ function severityClass(severity: string): string {
   return severity.toLowerCase()
 }
 
-function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
-  if (hotspot.after > hotspot.before) return 'emerging'
-  if (hotspot.after < hotspot.before) return 'cooling'
-  return 'steady'
-}
 </script>
 
 <template>
   <section class="results" aria-live="polite">
     <div v-if="props.demo" class="demo-banner">
-      <strong>Cached Artemis demo</strong>
+      <strong>Cached {{ props.demoLabel || 'demo' }}</strong>
       <span>No clone, no live model call · simulation only</span>
     </div>
 
@@ -227,7 +292,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
         <strong>{{ formatNumber(props.result.history.total_commits) }}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Hotspot files</span>
+        <span class="stat-label">Changed files</span>
         <strong>{{ formatNumber(props.result.history.changed_files) }}</strong>
       </article>
       <article class="stat-card" :class="{ alert: props.result.lint.total > 0 }">
@@ -244,7 +309,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
       :demo-review="props.demoReview"
       @select-path="focusPath"
     />
-    <ArchitectureRead :result="props.result" />
+    <ArchitectureRead :result="props.result" @select-path="focusPath" />
 
     <div v-if="props.result.languages.length === 0" class="empty">
       No supported source files were found. Supported extensions include
@@ -261,6 +326,15 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
           :repo-url="props.result.repo_url"
           :commit="props.result.commit"
         />
+        <p v-if="missingFocusPath" class="graph-note graph-missing">
+          <code>{{ missingFocusPath }}</code> is outside the rendered top-300 graph.
+          <a
+            v-if="sourceHref(missingFocusPath)"
+            :href="sourceHref(missingFocusPath) ?? undefined"
+            target="_blank"
+            rel="noreferrer"
+          >Open source ↗</a>
+        </p>
       </div>
 
       <div class="table-block">
@@ -295,6 +369,41 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                 </div>
               </div>
             </article>
+          </div>
+
+          <div class="drift-block">
+            <div class="drift-heading">
+              <h3>Snapshot shift since {{ props.result.history.cutoff }}</h3>
+              <span>activity drift · {{ periodMonths.before.toFixed(1) }} mo before / {{ periodMonths.after.toFixed(1) }} mo after</span>
+            </div>
+            <div class="drift-stats">
+              <span><strong>{{ signed(drift.commitDelta) }}</strong> commits</span>
+              <span><strong>{{ signed(drift.fileDelta) }}</strong> files touched</span>
+              <span v-if="drift.emerging.length > 0" class="drift-signal emerging">
+                {{ drift.emerging.length }} emerging
+              </span>
+              <span v-if="drift.cooling.length > 0" class="drift-signal cooling">
+                {{ drift.cooling.length }} cooling
+              </span>
+            </div>
+            <div v-if="drift.emerging.length > 0" class="drift-list">
+              <button
+                v-for="hotspot in drift.emerging"
+                :key="hotspot.path"
+                type="button"
+                class="drift-row"
+                :title="hotspot.path"
+                @click="focusPath(hotspot.path)"
+              >
+                <span class="trend emerging">emerging</span>
+                <code>{{ hotspot.path }}</code>
+                <span>{{ hotspot.before }} → {{ hotspot.after }}</span>
+              </button>
+            </div>
+            <p class="drift-note">
+              More activity is not automatically worse. Use it with coupling, cycles, and the
+              focused quality findings.
+            </p>
           </div>
 
           <div class="activity-block">

@@ -453,14 +453,14 @@ function springLayout(graph: CodeGraph, seed: number): Map<string, Point> {
   // Resolve visual collisions using the same node radius rule as Cytoscape.
   const maxDegree = Math.max(1, ...nodes.map((node) => node.degree))
   const radii = nodes.map((node) => 10 + 21 * Math.sqrt(node.degree / maxDegree))
-  for (let pass = 0; pass < 32; pass++) {
+  for (let pass = 0; pass < 64; pass++) {
     let moved = false
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const dx = positions[j].x - positions[i].x
         const dy = positions[j].y - positions[i].y
         const distance = Math.max(0.01, Math.hypot(dx, dy))
-        const minimum = radii[i] + radii[j] + 10
+        const minimum = radii[i] + radii[j] + 14
         if (distance >= minimum) continue
         const push = (minimum - distance) / 2
         const nx = dx / distance

@@ -38,8 +38,16 @@ const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
 const demoMode = ref(false)
 const demoReview = ref<AIReview | null>(null)
-const demoDataURL = `${import.meta.env.BASE_URL}demo/artemis.json`
-const DEMO_REPO = 'https://github.com/ls1intum/Artemis'
+const demoLabel = ref('')
+const demoRepos = [
+  { slug: 'artemis', label: 'Artemis', detail: 'Java · 1.8M lines' },
+  { slug: 'django', label: 'Django', detail: 'Python · 496k lines' },
+  { slug: 'spring-framework', label: 'Spring Framework', detail: 'Java · 1.43M lines' },
+] as const
+
+function demoDataURL(slug: string): string {
+  return `${import.meta.env.BASE_URL}demo/${slug}.json`
+}
 
 const railLanguages = computed(() => {
   void highContrast.value
@@ -123,11 +131,7 @@ const progressMemes = [
 const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
 const gifIndex = ref(0)
 const trendingGifs = ref<MemeGif[]>([])
-const sampleRepos = [
-  { label: 'huma', detail: 'Go · small', url: 'https://github.com/danielgtaylor/huma' },
-  { label: 'spring-petclinic', detail: 'Java · classic', url: 'https://github.com/spring-projects/spring-petclinic' },
-  { label: 'tokei', detail: 'Rust · 41 files', url: 'https://github.com/xampprocky/tokei' },
-] as const
+
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -210,6 +214,7 @@ function openHistory(entry: HistoryEntry) {
   stopStream()
   demoMode.value = false
   demoReview.value = null
+  demoLabel.value = ''
   loading.value = false
   errorMessage.value = ''
   job.value = null
@@ -411,17 +416,23 @@ function demoJob(state: string, total: number, done = total, currentFile = ''): 
   } as AnalyzeJob
 }
 
-async function startArtemisDemo() {
+function startArtemisDemo() {
+  void startDemo('artemis')
+}
+
+async function startDemo(slug: string) {
   if (loading.value) return
+  const selected = demoRepos.find((demo) => demo.slug === slug) ?? demoRepos[0]
   stopStream()
   stopMemes()
   demoMode.value = true
   demoReview.value = null
+  demoLabel.value = selected.label
   job.value = null
   result.value = null
   errorMessage.value = ''
   loading.value = true
-  repoUrl.value = DEMO_REPO
+  repoUrl.value = `https://github.com/${slug === 'artemis' ? 'ls1intum/Artemis' : slug === 'django' ? 'django/django' : 'spring-projects/spring-framework'}`
   resetShuffleBags()
   nextMeme()
   startMemes()
@@ -429,13 +440,13 @@ async function startArtemisDemo() {
   document.querySelector('.progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   try {
-    const response = await fetch(demoDataURL, { cache: 'no-cache' })
-    if (!response.ok) throw new Error('Cached Artemis demo was not found.')
+    const response = await fetch(demoDataURL(slug), { cache: 'no-cache' })
+    if (!response.ok) throw new Error(`Cached ${selected.label} demo was not found.`)
     const data = (await response.json()) as {
       analysis?: AnalyzeResult
       review?: AIReview | null
     }
-    if (!data.analysis) throw new Error('Cached Artemis demo is incomplete.')
+    if (!data.analysis) throw new Error(`Cached ${selected.label} demo is incomplete.`)
 
     const total = Math.max(1, data.analysis.files_parsed)
     const phases: Array<{ state: string; ms: number; current: string }> = [
@@ -467,6 +478,7 @@ async function startArtemisDemo() {
     }
 
     result.value = data.analysis
+    repoUrl.value = data.analysis.repo_url
     demoReview.value = data.review ?? null
     loading.value = false
     job.value = null
@@ -484,6 +496,7 @@ async function analyze() {
   stopStream()
   demoMode.value = false
   demoReview.value = null
+  demoLabel.value = ''
   job.value = null
   loading.value = true
   errorMessage.value = ''
@@ -548,11 +561,6 @@ async function analyze() {
   }
 }
 
-function useSample(url: string) {
-  if (loading.value) return
-  repoUrl.value = url
-  void analyze()
-}
 
 onMounted(loadTrendingMemes)
 
@@ -737,21 +745,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="sample-block">
-        <button type="button" class="demo-launch" :disabled="loading" @click="startArtemisDemo">
-          <span>Run cached Artemis demo</span>
-          <em>Full report + AI assessment · simulated progress</em>
-        </button>
-        <p class="rail-kicker">Try a known repository</p>
-        <div class="sample-buttons">
+        <div class="demo-launches">
           <button
-            v-for="sample in sampleRepos"
-            :key="sample.url"
+            v-for="demo in demoRepos"
+            :key="demo.slug"
             type="button"
-            class="sample-button"
-            @click="useSample(sample.url)"
+            class="demo-launch"
+            :disabled="loading"
+            @click="startDemo(demo.slug)"
           >
-            <span>{{ sample.label }}</span>
-            <em>{{ sample.detail }}</em>
+            <span>{{ demo.label }} demo</span>
+            <em>{{ demo.detail }} · cached report + AI assessment</em>
           </button>
         </div>
       </div>
@@ -766,6 +770,7 @@ onBeforeUnmount(() => {
       v-if="result"
       :result="result"
       :demo="demoMode"
+      :demo-label="demoLabel"
       :demo-review="demoReview"
     />
   </div>
