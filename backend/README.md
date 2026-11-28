@@ -100,7 +100,7 @@ declaration names to the CHECK24 LLM gateway. Endpoint:
 `https://llm.hackatum.check24.de/api/v1/proxy/openai/auto/v1/chat/completions`;
 model: `deepseek-v4-flash-0731`. The key is read from `CHECK24`,
 `MAMMUT_AI_API_KEY`, or `LLM_API_KEY`; a root `.env` is loaded on startup. This is
-one bounded call per analysis (25s, 900 output tokens). Failure is non-fatal and
+parallel bounded batches per analysis (up to 48 communities, 4 workers). Failure is non-fatal and
 falls back to directory-derived names. `graph.naming_source` and each
 community's `naming_source` report `ai` vs `heuristic`.
 

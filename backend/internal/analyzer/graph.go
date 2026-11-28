@@ -86,6 +86,7 @@ type Community struct {
 type fileIndex struct {
 	all           []*parsedFile
 	byPath        map[string]*parsedFile
+	bySuffix      map[string]*parsedFile
 	byBase        map[string][]*parsedFile
 	byDir         map[string][]*parsedFile
 	byJavaPackage map[string][]*parsedFile
@@ -250,6 +251,7 @@ func newFileIndex(root string, files []*parsedFile) *fileIndex {
 	index := &fileIndex{
 		all:           files,
 		byPath:        make(map[string]*parsedFile, len(files)),
+		bySuffix:      make(map[string]*parsedFile, len(files)),
 		byBase:        make(map[string][]*parsedFile),
 		byDir:         make(map[string][]*parsedFile),
 		byJavaPackage: make(map[string][]*parsedFile),
@@ -259,6 +261,17 @@ func newFileIndex(root string, files []*parsedFile) *fileIndex {
 	}
 	for _, file := range files {
 		index.byPath[file.path] = file
+		stem := strings.TrimSuffix(file.path, path.Ext(file.path))
+		parts := strings.Split(stem, "/")
+		for i := range parts {
+			suffix := strings.Join(parts[i:], "/")
+			if suffix == "" {
+				continue
+			}
+			if existing := index.bySuffix[suffix]; existing == nil || len(file.path) < len(existing.path) {
+				index.bySuffix[suffix] = file
+			}
+		}
 		index.byBase[path.Base(file.path)] = append(index.byBase[path.Base(file.path)], file)
 		dir := path.Dir(file.path)
 		index.byDir[dir] = append(index.byDir[dir], file)
@@ -387,6 +400,13 @@ func resolveJS(from *parsedFile, ref importRef, index *fileIndex) []*parsedFile 
 	}
 	for _, candidate := range bases {
 		if file := findJSFile(index, candidate); file != nil {
+			return []*parsedFile{file}
+		}
+	}
+	if !relative && !aliased {
+		// Path aliases such as Artemis's `app/...` do not include a leading
+		// ./ or @/ but still point at a repository-relative suffix.
+		if file := index.bySuffix[base]; file != nil {
 			return []*parsedFile{file}
 		}
 	}

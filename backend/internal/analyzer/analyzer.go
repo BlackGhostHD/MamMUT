@@ -43,13 +43,22 @@ type Result struct {
 	TotalBytes        int64                 `json:"total_bytes" doc:"Bytes in parsed source files"`
 	TotalNodes        int64                 `json:"total_nodes" doc:"Tree-sitter nodes across parsed files"`
 	ErrorNodes        int64                 `json:"error_nodes" doc:"Tree-sitter ERROR or MISSING nodes across parsed files"`
+	ParseErrorFiles   []ParseErrorFile      `json:"parse_error_files" nullable:"false" doc:"Top files with parser ERROR/MISSING nodes, independent of the file-list cap"`
 	Languages         []LanguageStats       `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
 	Files             []FileStats           `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
+	FilePaths         []string              `json:"file_paths" nullable:"false" doc:"All parsed source paths, independent of the display cap"`
 	FileListTruncated bool                  `json:"file_list_truncated" doc:"Whether the per-file list was capped at 200 rows"`
 	Lint              semgrep.Report        `json:"lint" nullable:"false" doc:"Semgrep code-smell findings"`
 	History           history.HistoryReport `json:"history" nullable:"false" doc:"Commit history, hotspots, and co-change coupling"`
 	Graph             Graph                 `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
 	DurationMS        int64                 `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
+}
+
+// ParseErrorFile is one source file with parser ERROR/MISSING nodes.
+type ParseErrorFile struct {
+	Path       string `json:"path"`
+	Language   string `json:"language"`
+	ErrorNodes int64  `json:"error_nodes"`
 }
 
 // LanguageStats aggregates parse results for one grammar.
@@ -138,10 +147,12 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 	}
 
 	result := &Result{
-		RepoURL:   repoURL,
-		Commit:    commit,
-		Languages: []LanguageStats{},
-		Files:     []FileStats{},
+		RepoURL:         repoURL,
+		Commit:          commit,
+		Languages:       []LanguageStats{},
+		Files:           []FileStats{},
+		FilePaths:       []string{},
+		ParseErrorFiles: []ParseErrorFile{},
 	}
 
 	report(Progress{Phase: "scanning"})
@@ -631,6 +642,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 
 	languages := make(map[string]*LanguageStats)
 	parsedFiles := make([]*parsedFile, 0, parsedCount)
+	parseErrorFiles := make([]ParseErrorFile, 0)
 	for _, outcome := range outcomes {
 		if !outcome.parsed {
 			continue
@@ -640,6 +652,13 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 		result.TotalBytes += outcome.bytes
 		result.TotalNodes += outcome.nodes
 		result.ErrorNodes += outcome.errors
+		if outcome.errors > 0 {
+			parseErrorFiles = append(parseErrorFiles, ParseErrorFile{
+				Path:       outcome.file.path,
+				Language:   outcome.file.languageName,
+				ErrorNodes: outcome.errors,
+			})
+		}
 
 		stats := languages[outcome.stats.ID]
 		if stats == nil {
@@ -652,6 +671,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 		stats.Nodes += outcome.stats.Nodes
 		stats.ErrorNodes += outcome.stats.ErrorNodes
 
+		result.FilePaths = append(result.FilePaths, outcome.file.path)
 		result.Files = append(result.Files, FileStats{
 			Path:       outcome.file.path,
 			Language:   outcome.file.languageName,
@@ -664,6 +684,16 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 	}
 
 	result.FilesSkipped += skippedCount
+	sort.Slice(parseErrorFiles, func(i, j int) bool {
+		if parseErrorFiles[i].ErrorNodes == parseErrorFiles[j].ErrorNodes {
+			return parseErrorFiles[i].Path < parseErrorFiles[j].Path
+		}
+		return parseErrorFiles[i].ErrorNodes > parseErrorFiles[j].ErrorNodes
+	})
+	if len(parseErrorFiles) > 20 {
+		parseErrorFiles = parseErrorFiles[:20]
+	}
+	result.ParseErrorFiles = parseErrorFiles
 	for _, stats := range languages {
 		result.Languages = append(result.Languages, *stats)
 	}

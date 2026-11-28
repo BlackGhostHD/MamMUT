@@ -15,16 +15,20 @@ import (
 // ReviewFacts is the deterministic evidence sent to the model for judgment.
 // No source text is included.
 type ReviewFacts struct {
-	RepoURL     string          `json:"repo_url"`
-	Commit      string          `json:"commit"`
-	FilesParsed int             `json:"files_parsed"`
-	TotalLines  int64           `json:"total_lines"`
-	ErrorNodes  int64           `json:"error_nodes"`
-	Languages   []string        `json:"languages"`
-	LintRules   []ReviewRule    `json:"lint_rules"`
-	Hotspots    []ReviewHotspot `json:"hotspots"`
-	Communities []ReviewCluster `json:"communities"`
-	Cycles      [][]string      `json:"cycles"`
+	RepoURL       string          `json:"repo_url"`
+	Commit        string          `json:"commit"`
+	FilesParsed   int             `json:"files_parsed"`
+	TotalLines    int64           `json:"total_lines"`
+	ErrorNodes    int64           `json:"error_nodes"`
+	Languages     []string        `json:"languages"`
+	BeforeCommits int             `json:"before_commits"`
+	BeforeFiles   int             `json:"before_files"`
+	AfterCommits  int             `json:"after_commits"`
+	AfterFiles    int             `json:"after_files"`
+	LintRules     []ReviewRule    `json:"lint_rules"`
+	Hotspots      []ReviewHotspot `json:"hotspots"`
+	Communities   []ReviewCluster `json:"communities"`
+	Cycles        [][]string      `json:"cycles"`
 }
 
 type ReviewRule struct {
@@ -93,6 +97,7 @@ Rules:
 - Each risk must cite concrete evidence (numbers, coupling, cycles, hotspots, lint counts).
 - Do not give generic advice.
 - Mention whether the codebase looks healthy, drifting, or risky when facts support it.
+- When before/after counts are present, compare them. More activity is not automatically worse.
 
 Facts:
 %s`, payload)

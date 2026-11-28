@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -38,7 +39,76 @@ type response struct {
 
 // Name asks the configured model for concise community names. Only paths and
 // declaration names are sent, never source text.
+const (
+	nameBatchSize   = 12
+	nameConcurrency = 4
+	nameMaxClusters = 48
+)
+
+// Name labels communities in parallel batches. A partial failure keeps names
+// from batches that succeeded; only a total failure is reported.
 func Name(ctx context.Context, clusters []Cluster) (map[int]string, error) {
+	if len(clusters) == 0 {
+		return map[int]string{}, nil
+	}
+	sort.SliceStable(clusters, func(i, j int) bool {
+		return len(clusters[i].Paths) > len(clusters[j].Paths)
+	})
+	if len(clusters) > nameMaxClusters {
+		clusters = clusters[:nameMaxClusters]
+	}
+
+	batches := make([][]Cluster, 0, (len(clusters)+nameBatchSize-1)/nameBatchSize)
+	for start := 0; start < len(clusters); start += nameBatchSize {
+		end := start + nameBatchSize
+		if end > len(clusters) {
+			end = len(clusters)
+		}
+		batches = append(batches, clusters[start:end])
+	}
+
+	type batchResult struct {
+		names map[int]string
+		err   error
+	}
+	results := make(chan batchResult, len(batches))
+	sem := make(chan struct{}, nameConcurrency)
+	var wg sync.WaitGroup
+	for _, batch := range batches {
+		wg.Add(1)
+		go func(batch []Cluster) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			names, err := nameBatch(ctx, batch)
+			results <- batchResult{names: names, err: err}
+		}(batch)
+	}
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	merged := make(map[int]string, len(clusters))
+	var firstErr error
+	for result := range results {
+		for id, name := range result.names {
+			merged[id] = name
+		}
+		if result.err != nil && firstErr == nil {
+			firstErr = result.err
+		}
+	}
+	if len(merged) == 0 {
+		if firstErr != nil {
+			return nil, firstErr
+		}
+		return nil, errors.New("AI response contained no names")
+	}
+	return merged, nil
+}
+
+func nameBatch(ctx context.Context, clusters []Cluster) (map[int]string, error) {
 	key := os.Getenv("CHECK24")
 	if key == "" {
 		key = os.Getenv("MAMMUT_AI_API_KEY")
@@ -56,8 +126,8 @@ func Name(ctx context.Context, clusters []Cluster) (map[int]string, error) {
 	sort.SliceStable(clusters, func(i, j int) bool {
 		return len(clusters[i].Paths) > len(clusters[j].Paths)
 	})
-	if len(clusters) > 5 {
-		clusters = clusters[:5]
+	if len(clusters) > 15 {
+		clusters = clusters[:15]
 	}
 	for i := range clusters {
 		if len(clusters[i].Paths) > 4 {

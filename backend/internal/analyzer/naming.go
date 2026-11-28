@@ -34,7 +34,7 @@ func nameCommunities(ctx context.Context, graph *Graph) {
 		graph.Communities[i].NamingSource = "heuristic"
 	}
 	graph.NamingSource = "heuristic"
-	if err != nil {
+	if err != nil && len(names) == 0 {
 		if !errors.Is(err, ainamer.ErrNotConfigured) {
 			graph.NamingError = err.Error()
 		}

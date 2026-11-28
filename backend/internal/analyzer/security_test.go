@@ -41,3 +41,21 @@ func TestPublicAddressClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestJSSuffixAliasResolution(t *testing.T) {
+	from := &parsedFile{path: "src/main/webapp/app/iris/chat.service.ts", languageID: "typescript"}
+	files := []*parsedFile{
+		from,
+		{path: "src/main/webapp/app/core/auth/account.service.ts", languageID: "typescript"},
+		{path: "node_modules/react/index.js", languageID: "javascript"},
+	}
+	index := newFileIndex("/repo", files)
+	ref := importRef{Kind: "import", Spec: "app/core/auth/account.service"}
+	targets := resolveJS(from, ref, index)
+	if len(targets) != 1 || targets[0].path != "src/main/webapp/app/core/auth/account.service.ts" {
+		t.Fatalf("suffix alias resolved to %#v", targets)
+	}
+	if targets := resolveJS(from, importRef{Kind: "import", Spec: "react"}, index); len(targets) != 0 {
+		t.Fatalf("external package unexpectedly resolved: %#v", targets)
+	}
+}
