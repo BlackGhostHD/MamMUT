@@ -3148,3 +3148,39 @@ html[data-contrast='high'] .sample-button {
     color: var(--muted);
   }
 }
+
+.graph-canvas {
+  position: relative;
+}
+
+.graph-canvas::after {
+  content: '';
+  position: absolute;
+  inset: 18px;
+  z-index: 2;
+  border: 2px dotted rgba(94, 231, 255, 0.3);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.graph-canvas .node-card {
+  z-index: 4;
+}
+
+.ghost-button.active,
+.ghost-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'][data-contrast='high'] .graph-canvas::after {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+@media (max-width: 700px) {
+  .graph-canvas::after {
+    inset: 8px;
+    border-width: 1px;
+  }
+}
