@@ -25,7 +25,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      3 * time.Minute,
+		WriteTimeout:      0, // SSE connections stay open for the whole analysis.
 		IdleTimeout:       60 * time.Second,
 	}
 

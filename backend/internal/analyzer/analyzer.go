@@ -386,6 +386,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 		return nil
 	}
 
+	lastProgress := time.Now()
 	if progress != nil && len(files) > 0 {
 		progress(Progress{
 			Phase:        "parsing",
@@ -398,7 +399,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 		if err := parseOne(file); err != nil {
 			return nil, parseSkipped, err
 		}
-		if progress != nil {
+		if progress != nil && (i == len(files)-1 || time.Since(lastProgress) >= 100*time.Millisecond) {
 			progress(Progress{
 				Phase:        "parsing",
 				FilesTotal:   len(files),
@@ -407,6 +408,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 				FilesSkipped: parseSkipped,
 				CurrentFile:  file.rel,
 			})
+			lastProgress = time.Now()
 		}
 	}
 

@@ -418,7 +418,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Job identifier for polling progress",
+            "description": "Job identifier for progress streaming",
             "type": "string"
           }
         },
@@ -649,7 +649,7 @@
     },
     "/api/analyze/jobs": {
       "post": {
-        "description": "Queues a repository analysis and returns a job ID for progress polling.",
+        "description": "Queues a repository analysis and returns a job ID for the SSE progress stream.",
         "operationId": "start-analysis-job",
         "requestBody": {
           "content": {
@@ -727,7 +727,90 @@
             "description": "Error"
           }
         },
-        "summary": "Get analysis job progress",
+        "summary": "Get analysis job status",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/api/analyze/jobs/{id}/events": {
+      "get": {
+        "description": "Streams status events for a job until it completes or fails.",
+        "operationId": "stream-analysis-job",
+        "parameters": [
+          {
+            "description": "Analysis job identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Analysis job identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AnalyzeJobStatus"
+                          },
+                          "event": {
+                            "const": "status",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event status",
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "title": "Server Sent Events",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stream analysis job progress",
         "tags": [
           "analysis"
         ]

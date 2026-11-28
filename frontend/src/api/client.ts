@@ -21,8 +21,6 @@ export function startAnalysis(repoUrl: string) {
   })
 }
 
-export function getAnalysisJob(id: string) {
-  return api.GET('/api/analyze/jobs/{id}', {
-    params: { path: { id } },
-  })
+export function analysisEventsURL(id: string) {
+  return `/api/analyze/jobs/${encodeURIComponent(id)}/events`
 }

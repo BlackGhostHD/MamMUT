@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/danielgtaylor/huma/v2/sse"
 )
 
 type analyzeInput struct {
@@ -49,7 +50,7 @@ func New() (http.Handler, huma.API) {
 		Method:        http.MethodPost,
 		Path:          "/api/analyze/jobs",
 		Summary:       "Start an asynchronous repository analysis",
-		Description:   "Queues a repository analysis and returns a job ID for progress polling.",
+		Description:   "Queues a repository analysis and returns a job ID for the SSE progress stream.",
 		Tags:          []string{"analysis"},
 		DefaultStatus: http.StatusAccepted,
 		MaxBodyBytes:  8 * 1024,
@@ -59,10 +60,19 @@ func New() (http.Handler, huma.API) {
 		OperationID: "get-analysis-job",
 		Method:      http.MethodGet,
 		Path:        "/api/analyze/jobs/{id}",
-		Summary:     "Get analysis job progress",
+		Summary:     "Get analysis job status",
 		Description: "Returns the phase, parsing counters, and final result for an analysis job.",
 		Tags:        []string{"analysis"},
 	}, jobs.status)
+
+	sse.Register(api, huma.Operation{
+		OperationID: "stream-analysis-job",
+		Method:      http.MethodGet,
+		Path:        "/api/analyze/jobs/{id}/events",
+		Summary:     "Stream analysis job progress",
+		Description: "Streams status events for a job until it completes or fails.",
+		Tags:        []string{"analysis"},
+	}, map[string]any{"status": AnalyzeJobStatus{}}, jobs.stream)
 
 	return mux, api
 }

@@ -11,6 +11,7 @@ import (
 	"backend/internal/analyzer"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/sse"
 )
 
 const (
@@ -27,7 +28,7 @@ type jobStartInput struct {
 }
 
 type jobStartBody struct {
-	ID string `json:"id" doc:"Job identifier for polling progress"`
+	ID string `json:"id" doc:"Job identifier for progress streaming"`
 }
 
 type jobStartOutput struct {
@@ -56,12 +57,13 @@ type AnalyzeJobStatus struct {
 }
 
 type analysisJob struct {
-	id       string
-	state    string
-	progress analyzer.Progress
-	result   *analyzer.Result
-	err      string
-	updated  time.Time
+	id          string
+	state       string
+	progress    analyzer.Progress
+	result      *analyzer.Result
+	err         string
+	updated     time.Time
+	subscribers map[chan AnalyzeJobStatus]struct{}
 }
 
 type jobManager struct {
@@ -96,6 +98,63 @@ func (m *jobManager) status(_ context.Context, in *jobStatusInput) (*jobStatusOu
 	return &jobStatusOutput{Body: snapshot}, nil
 }
 
+func (m *jobManager) stream(ctx context.Context, in *jobStatusInput, send sse.Sender) {
+	updates, unsubscribe, ok := m.Subscribe(in.ID)
+	if !ok {
+		_ = send.Data(AnalyzeJobStatus{
+			ID:    in.ID,
+			State: "error",
+			Error: "analysis job not found",
+		})
+		return
+	}
+	defer unsubscribe()
+
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case status, ok := <-updates:
+			if !ok {
+				return
+			}
+			if err := send.Data(status); err != nil {
+				return
+			}
+			if status.State == "complete" || status.State == "error" {
+				return
+			}
+		case <-heartbeat.C:
+			if err := send.Comment("keep-alive"); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// Subscribe returns a stream of status updates for one job.
+func (m *jobManager) Subscribe(id string) (<-chan AnalyzeJobStatus, func(), bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	job, ok := m.jobs[id]
+	if !ok {
+		return nil, nil, false
+	}
+	updates := make(chan AnalyzeJobStatus, 1)
+	job.subscribers[updates] = struct{}{}
+	updates <- statusLocked(job)
+
+	unsubscribe := func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(job.subscribers, updates)
+	}
+	return updates, unsubscribe, true
+}
+
 // Start queues an analysis and returns its job ID immediately.
 func (m *jobManager) Start(repoURL string) (string, error) {
 	m.mu.Lock()
@@ -116,9 +175,10 @@ func (m *jobManager) Start(repoURL string) (string, error) {
 
 	m.mu.Lock()
 	m.jobs[id] = &analysisJob{
-		id:      id,
-		state:   "queued",
-		updated: time.Now(),
+		id:          id,
+		state:       "queued",
+		updated:     time.Now(),
+		subscribers: make(map[chan AnalyzeJobStatus]struct{}),
 	}
 	m.mu.Unlock()
 
@@ -149,6 +209,10 @@ func (m *jobManager) Get(id string) (AnalyzeJobStatus, bool) {
 	if !ok {
 		return AnalyzeJobStatus{}, false
 	}
+	return statusLocked(job), true
+}
+
+func statusLocked(job *analysisJob) AnalyzeJobStatus {
 	return AnalyzeJobStatus{
 		ID:           job.id,
 		State:        job.state,
@@ -159,7 +223,25 @@ func (m *jobManager) Get(id string) (AnalyzeJobStatus, bool) {
 		CurrentFile:  job.progress.CurrentFile,
 		Result:       job.result,
 		Error:        job.err,
-	}, true
+	}
+}
+
+func (m *jobManager) publishLocked(job *analysisJob) {
+	status := statusLocked(job)
+	for updates := range job.subscribers {
+		select {
+		case updates <- status:
+		default:
+			select {
+			case <-updates:
+			default:
+			}
+			select {
+			case updates <- status:
+			default:
+			}
+		}
+	}
 }
 
 func (m *jobManager) update(id string, progress analyzer.Progress) {
@@ -172,6 +254,7 @@ func (m *jobManager) update(id string, progress analyzer.Progress) {
 	job.state = progress.Phase
 	job.progress = progress
 	job.updated = time.Now()
+	m.publishLocked(job)
 }
 
 func (m *jobManager) complete(id string, result *analyzer.Result) {
@@ -184,6 +267,7 @@ func (m *jobManager) complete(id string, result *analyzer.Result) {
 	job.state = "complete"
 	job.result = result
 	job.updated = time.Now()
+	m.publishLocked(job)
 }
 
 func (m *jobManager) fail(id string, err error) {
@@ -196,11 +280,15 @@ func (m *jobManager) fail(id string, err error) {
 	job.state = "error"
 	job.err = analysisErrorMessage(err)
 	job.updated = time.Now()
+	m.publishLocked(job)
 }
 
 func (m *jobManager) cleanupLocked(now time.Time) {
 	for id, job := range m.jobs {
 		if (job.state == "complete" || job.state == "error") && now.Sub(job.updated) > jobRetention {
+			for updates := range job.subscribers {
+				close(updates)
+			}
 			delete(m.jobs, id)
 		}
 	}

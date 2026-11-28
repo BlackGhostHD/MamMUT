@@ -29,17 +29,20 @@ file-level dependency graph. `file_list_truncated` reports when the per-file
 list is capped. Each graph node has lines, bytes, AST nodes, and in/out/degree
 counts; edges point from importer to imported file.
 
-For progress, use the async API:
+For progress, use the async job API:
 
 ```text
-POST /api/analyze/jobs          -> 202 {"id":"..."}
-GET  /api/analyze/jobs/{id}     -> state, counters, current file, result/error
+POST /api/analyze/jobs                -> 202 {"id":"..."}
+GET  /api/analyze/jobs/{id}/events    -> text/event-stream status events
+GET  /api/analyze/jobs/{id}           -> one-off status snapshot
 ```
 
-`state` moves through `queued`, `cloning`, `scanning`, `parsing`, `finalizing`,
-then `complete` or `error`. `files_total`/`files_done` count supported source
-files; `files_skipped` in progress is parse-phase skips. The completed `result`
-is the same object as the synchronous endpoint.
+The SSE stream emits `status` events containing the same payload as the
+snapshot endpoint, sends a heartbeat comment every 15 seconds, and closes after
+`complete` or `error`. `state` moves through `queued`, `cloning`, `scanning`,
+`parsing`, `finalizing`, then `complete` or `error`. `files_total`/`files_done`
+count supported source files; `files_skipped` in progress is parse-phase skips.
+The completed `result` is the same object as the synchronous endpoint.
 
 The graph is partitioned with Louvain modularity optimization over the import
 topology (deterministic seed). `modularity` reports Q; each community includes

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import {
-  getAnalysisJob,
+  analysisEventsURL,
   startAnalysis,
   type AnalyzeJob,
   type AnalyzeResult,
@@ -15,8 +15,7 @@ const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
 
 const numberFormat = new Intl.NumberFormat()
-let pollTimer: ReturnType<typeof setTimeout> | null = null
-let jobID = ''
+let eventSource: EventSource | null = null
 
 const progressPercent = computed(() => {
   if (!job.value || job.value.files_total === 0) return null
@@ -43,62 +42,22 @@ const progressLabel = computed(() => {
   }
 })
 
-function stopPolling() {
-  if (pollTimer !== null) {
-    clearTimeout(pollTimer)
-    pollTimer = null
-  }
+function stopStream() {
+  eventSource?.close()
+  eventSource = null
 }
 
 function fail(message: string) {
   errorMessage.value = message
   loading.value = false
-  jobID = ''
-  stopPolling()
-}
-
-async function pollJob() {
-  const id = jobID
-  if (!id) return
-
-  try {
-    const { data, error, response } = await getAnalysisJob(id)
-    if (id !== jobID) return
-    if (error || !data) {
-      fail(error?.detail ?? error?.title ?? `Progress request failed (${response.status}).`)
-      return
-    }
-
-    job.value = data
-    if (data.state === 'complete') {
-      if (data.result) {
-        result.value = data.result
-        loading.value = false
-      } else {
-        fail('Analysis completed without a result.')
-        return
-      }
-      jobID = ''
-      stopPolling()
-      return
-    }
-    if (data.state === 'error') {
-      fail(data.error ?? 'Analysis failed.')
-      return
-    }
-
-    pollTimer = setTimeout(pollJob, 400)
-  } catch (cause) {
-    fail(cause instanceof Error ? cause.message : 'Could not reach the analysis API.')
-  }
+  stopStream()
 }
 
 async function analyze() {
   const url = repoUrl.value.trim()
   if (!url || loading.value) return
 
-  stopPolling()
-  jobID = ''
+  stopStream()
   job.value = null
   loading.value = true
   errorMessage.value = ''
@@ -110,7 +69,7 @@ async function analyze() {
       fail(error?.detail ?? error?.title ?? `Could not start analysis (${response.status}).`)
       return
     }
-    jobID = data.id
+
     job.value = {
       id: data.id,
       state: 'queued',
@@ -119,13 +78,44 @@ async function analyze() {
       files_parsed: 0,
       files_skipped: 0,
     }
-    pollTimer = setTimeout(pollJob, 200)
+
+    const source = new EventSource(analysisEventsURL(data.id))
+    eventSource = source
+    source.addEventListener('status', (event) => {
+      if (source !== eventSource) return
+      const update = JSON.parse((event as MessageEvent).data) as AnalyzeJob
+      job.value = update
+      errorMessage.value = ''
+
+      if (update.state === 'complete') {
+        if (update.result) {
+          result.value = update.result
+          loading.value = false
+        } else {
+          fail('Analysis completed without a result.')
+          return
+        }
+        stopStream()
+        return
+      }
+      if (update.state === 'error') {
+        fail(update.error ?? 'Analysis failed.')
+      }
+    })
+    source.onerror = () => {
+      if (source !== eventSource) return
+      if (source.readyState === EventSource.CLOSED) {
+        fail('Progress stream closed.')
+      } else if (loading.value) {
+        errorMessage.value = 'Progress stream interrupted; reconnecting…'
+      }
+    }
   } catch (cause) {
     fail(cause instanceof Error ? cause.message : 'Could not reach the analysis API.')
   }
 }
 
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(stopStream)
 </script>
 
 <template>

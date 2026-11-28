@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Start an asynchronous repository analysis
-         * @description Queues a repository analysis and returns a job ID for progress polling.
+         * @description Queues a repository analysis and returns a job ID for the SSE progress stream.
          */
         post: operations["start-analysis-job"];
         delete?: never;
@@ -52,10 +52,30 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get analysis job progress
+         * Get analysis job status
          * @description Returns the phase, parsing counters, and final result for an analysis job.
          */
         get: operations["get-analysis-job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analyze/jobs/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream analysis job progress
+         * @description Streams status events for a job until it completes or fails.
+         */
+        get: operations["stream-analysis-job"];
         put?: never;
         post?: never;
         delete?: never;
@@ -272,7 +292,7 @@ export interface components {
              * @example //schemas/JobStartBody.json
              */
             readonly $schema?: string;
-            /** @description Job identifier for polling progress */
+            /** @description Job identifier for progress streaming */
             id: string;
         };
         JobStartInputBody: {
@@ -459,6 +479,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyzeJobStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stream-analysis-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Analysis job identifier */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        data: components["schemas"]["AnalyzeJobStatus"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "status";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    }[];
                 };
             };
             /** @description Error */

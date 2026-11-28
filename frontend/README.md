@@ -17,9 +17,11 @@ The per-file table shows the 200 largest files. The rendered graph is capped at
 300 connected files and 2,000 edges, with a notice when capped; parsing and
 language stats remain complete.
 
-Analysis runs through the async job API: the UI starts a job, polls state every
-400 ms, and shows cloning/scanning/parsing phases with a progress bar and the
-current file. Results are displayed when the job completes.
+Analysis runs through the async job API: the UI starts a job, opens an
+`EventSource` on `/api/analyze/jobs/{id}/events`, and updates the progress bar
+and current file from SSE `status` events. No polling. The stream closes after
+the terminal `complete` or `error` event; EventSource reconnects automatically if
+the connection drops.
 
 ## Run
 
