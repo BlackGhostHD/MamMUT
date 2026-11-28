@@ -1,0 +1,726 @@
+{
+  "components": {
+    "schemas": {
+      "AnalyzeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/AnalyzeInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "repo_url": {
+            "description": "Public HTTP(S) URL of a git repository",
+            "examples": [
+              "https://github.com/tree-sitter/tree-sitter-go"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_url"
+        ],
+        "type": "object"
+      },
+      "AnalyzeJobStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/AnalyzeJobStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "current_file": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Failure detail, present when state is error",
+            "type": "string"
+          },
+          "files_done": {
+            "description": "Source files processed so far",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_parsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_total": {
+            "description": "Supported source files found during scanning",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result",
+            "description": "Final analysis, present when state is complete"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "cloning",
+              "scanning",
+              "parsing",
+              "finalizing",
+              "complete",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "files_total",
+          "files_done",
+          "files_parsed",
+          "files_skipped"
+        ],
+        "type": "object"
+      },
+      "Community": {
+        "additionalProperties": false,
+        "properties": {
+          "cohesion": {
+            "description": "Internal edges / (internal + external), 0..1",
+            "format": "double",
+            "type": "number"
+          },
+          "external_edges": {
+            "description": "Edges crossing this community boundary",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "internal_edges": {
+            "description": "Edges with both endpoints in this community",
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "description": "Directory-derived label for readability",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "size",
+          "internal_edges",
+          "external_edges",
+          "cohesion"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorModel": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/ErrorModel.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "A human-readable explanation specific to this occurrence of the problem.",
+            "examples": [
+              "Property foo is required but is missing."
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Optional list of individual error details",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "instance": {
+            "description": "A URI reference that identifies the specific occurrence of the problem.",
+            "examples": [
+              "https://example.com/error-log/abc123"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status code",
+            "examples": [
+              400
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short, human-readable summary of the problem type. This value should not change between occurrences of the error.",
+            "examples": [
+              "Bad Request"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "A URI reference to human-readable documentation for the error.",
+            "examples": [
+              "https://example.com/errors/example"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FileStats": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "language": {
+            "description": "Human-readable language name",
+            "type": "string"
+          },
+          "lines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Path relative to the repository root",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "language",
+          "lines",
+          "bytes",
+          "nodes",
+          "error_nodes"
+        ],
+        "type": "object"
+      },
+      "Graph": {
+        "additionalProperties": false,
+        "properties": {
+          "communities": {
+            "description": "Louvain communities, largest first",
+            "items": {
+              "$ref": "#/components/schemas/Community"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "description": "Resolved import edges",
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "type": "array"
+          },
+          "isolated_nodes": {
+            "description": "Parsed files with no resolved import edges, omitted from the graph",
+            "format": "int64",
+            "type": "integer"
+          },
+          "modularity": {
+            "description": "Modularity Q of the detected communities",
+            "format": "double",
+            "type": "number"
+          },
+          "nodes": {
+            "description": "Graph nodes, largest degree first",
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "type": "array"
+          },
+          "total_nodes": {
+            "description": "Parsed files",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges",
+          "communities",
+          "modularity",
+          "total_nodes",
+          "isolated_nodes"
+        ],
+        "type": "object"
+      },
+      "GraphEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "import, require, include, use, source, ...",
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "weight": {
+            "description": "Number of import references collapsed into this edge",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "kind",
+          "weight"
+        ],
+        "type": "object"
+      },
+      "GraphNode": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "community": {
+            "description": "Detected community id",
+            "format": "int64",
+            "type": "integer"
+          },
+          "degree": {
+            "description": "Total import connections in the displayed graph",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Stable identifier, the repository-relative path",
+            "type": "string"
+          },
+          "in_degree": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "description": "File name for display",
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "lines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "out_degree": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "label",
+          "language",
+          "lines",
+          "bytes",
+          "nodes",
+          "in_degree",
+          "out_degree",
+          "degree",
+          "community"
+        ],
+        "type": "object"
+      },
+      "JobStartBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/JobStartBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "Job identifier for polling progress",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "JobStartInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/JobStartInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "repo_url": {
+            "description": "Public HTTP(S) URL of a git repository",
+            "examples": [
+              "https://github.com/tree-sitter/tree-sitter-go"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_url"
+        ],
+        "type": "object"
+      },
+      "LanguageStats": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_nodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Stable language identifier",
+            "type": "string"
+          },
+          "lines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Human-readable language name",
+            "type": "string"
+          },
+          "nodes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "files",
+          "lines",
+          "bytes",
+          "nodes",
+          "error_nodes"
+        ],
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/Result.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit": {
+            "description": "Commit SHA that was checked out",
+            "type": "string"
+          },
+          "duration_ms": {
+            "description": "Time spent cloning and parsing, in milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_nodes": {
+            "description": "Tree-sitter ERROR or MISSING nodes across parsed files",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "description": "Largest parsed files by node count",
+            "items": {
+              "$ref": "#/components/schemas/FileStats"
+            },
+            "type": "array"
+          },
+          "files_parsed": {
+            "description": "Files parsed with tree-sitter",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_skipped": {
+            "description": "Files skipped because of their extension or content",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_visited": {
+            "description": "Regular files encountered while walking the repository",
+            "format": "int64",
+            "type": "integer"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Graph",
+            "description": "File-level import graph with Louvain communities and coupling metrics"
+          },
+          "languages": {
+            "description": "Per-language totals, sorted by lines",
+            "items": {
+              "$ref": "#/components/schemas/LanguageStats"
+            },
+            "type": "array"
+          },
+          "repo_url": {
+            "description": "Repository that was analyzed",
+            "type": "string"
+          },
+          "total_bytes": {
+            "description": "Bytes in parsed source files",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_lines": {
+            "description": "Lines in parsed source files",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_nodes": {
+            "description": "Tree-sitter nodes across parsed files",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repo_url",
+          "commit",
+          "files_visited",
+          "files_parsed",
+          "files_skipped",
+          "total_lines",
+          "total_bytes",
+          "total_nodes",
+          "error_nodes",
+          "languages",
+          "files",
+          "graph",
+          "duration_ms"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "MamMUT API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/analyze": {
+      "post": {
+        "description": "Downloads a public git repository, parses supported source files with tree-sitter, and returns per-language and per-file statistics.",
+        "operationId": "analyze-repository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Clone and parse a git repository",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/api/analyze/jobs": {
+      "post": {
+        "description": "Queues a repository analysis and returns a job ID for progress polling.",
+        "operationId": "start-analysis-job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobStartInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStartBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start an asynchronous repository analysis",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/api/analyze/jobs/{id}": {
+      "get": {
+        "description": "Returns the phase, parsing counters, and final result for an analysis job.",
+        "operationId": "get-analysis-job",
+        "parameters": [
+          {
+            "description": "Analysis job identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Analysis job identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeJobStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get analysis job progress",
+        "tags": [
+          "analysis"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ]
+}
