@@ -379,7 +379,7 @@ const allCandidates = computed<QualityItem[]>(() => {
           (worst ? 100 : 0),
       ),
       title: `${language.name} parse errors`,
-      evidence: `${formatNumber(language.error_nodes)} ERROR/MISSING nodes in ${formatNumber(language.files)} files (${formatPercent(languageRatio, 2)} of language nodes)${worst ? ` · worst file ${worst.path} (${formatNumber(worst.errorNodes)})` : ''}`,
+      evidence: `${formatNumber(language.error_nodes)} ERROR/MISSING nodes across ${formatNumber(language.files)} parsed ${language.name} files (${formatPercent(languageRatio, 2)} of language nodes)${worst ? ` · worst file ${worst.path} (${formatNumber(worst.errorNodes)})` : ''}`,
       path: worst?.path,
       location: worst?.path,
     })

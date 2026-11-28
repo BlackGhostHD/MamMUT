@@ -328,6 +328,11 @@ func collectSourceFiles(ctx context.Context, root string, result *Result) ([]sou
 		}
 		result.FilesVisited++
 
+		if isTemplatePath(path) {
+			result.FilesSkipped++
+			return nil
+		}
+
 		g, ok := grammarForPath(path)
 		if !ok {
 			result.FilesSkipped++
@@ -361,7 +366,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 			return err
 		}
 		data, err := os.ReadFile(file.path)
-		if err != nil || isBinary(data) {
+		if err != nil || isBinary(data) || isTemplateContent(data) {
 			result.FilesSkipped++
 			parseSkipped++
 			return nil
@@ -501,6 +506,29 @@ func countLines(data []byte) int64 {
 		lines++
 	}
 	return lines
+}
+
+var templateSuffixes = []string{
+	".tera.rs", ".tera", ".tmpl.rs", ".rs.tmpl", ".j2", ".jinja", ".jinja2", ".hbs", ".mustache",
+}
+
+// isTemplatePath catches template sources that happen to use a source extension,
+// such as Tokei's `*.tera.rs` files. Parsing those as Rust produces false errors.
+func isTemplatePath(path string) bool {
+	lower := strings.ToLower(path)
+	for _, suffix := range templateSuffixes {
+		if strings.HasSuffix(lower, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// isTemplateContent catches template files without a recognizable suffix. It
+// intentionally looks for template block tags, not bare `{{` (common in Rust
+// format strings).
+func isTemplateContent(data []byte) bool {
+	return bytes.Contains(data, []byte("{%")) && bytes.Contains(data, []byte("%}"))
 }
 
 func isBinary(data []byte) bool {
