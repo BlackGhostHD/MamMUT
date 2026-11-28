@@ -16,33 +16,35 @@ import (
 	"strings"
 	"time"
 
+	"backend/internal/history"
 	"backend/internal/semgrep"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
 const (
-	maxCloneDuration = 90 * time.Second
+	maxCloneDuration = 5 * time.Minute
 	maxFileDetails   = 200
 )
 
 // Result is the summary returned to API clients.
 type Result struct {
-	RepoURL           string          `json:"repo_url" doc:"Repository that was analyzed"`
-	Commit            string          `json:"commit" doc:"Commit SHA that was checked out"`
-	FilesVisited      int             `json:"files_visited" doc:"Regular files encountered while walking the repository"`
-	FilesParsed       int             `json:"files_parsed" doc:"Files parsed with tree-sitter"`
-	FilesSkipped      int             `json:"files_skipped" doc:"Files skipped because of their extension or content"`
-	TotalLines        int64           `json:"total_lines" doc:"Lines in parsed source files"`
-	TotalBytes        int64           `json:"total_bytes" doc:"Bytes in parsed source files"`
-	TotalNodes        int64           `json:"total_nodes" doc:"Tree-sitter nodes across parsed files"`
-	ErrorNodes        int64           `json:"error_nodes" doc:"Tree-sitter ERROR or MISSING nodes across parsed files"`
-	Languages         []LanguageStats `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
-	Files             []FileStats     `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
-	FileListTruncated bool            `json:"file_list_truncated" doc:"Whether the per-file list was capped at 200 rows"`
-	Lint              semgrep.Report  `json:"lint" nullable:"false" doc:"Semgrep code-smell findings"`
-	Graph             Graph           `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
-	DurationMS        int64           `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
+	RepoURL           string                `json:"repo_url" doc:"Repository that was analyzed"`
+	Commit            string                `json:"commit" doc:"Commit SHA that was checked out"`
+	FilesVisited      int                   `json:"files_visited" doc:"Regular files encountered while walking the repository"`
+	FilesParsed       int                   `json:"files_parsed" doc:"Files parsed with tree-sitter"`
+	FilesSkipped      int                   `json:"files_skipped" doc:"Files skipped because of their extension or content"`
+	TotalLines        int64                 `json:"total_lines" doc:"Lines in parsed source files"`
+	TotalBytes        int64                 `json:"total_bytes" doc:"Bytes in parsed source files"`
+	TotalNodes        int64                 `json:"total_nodes" doc:"Tree-sitter nodes across parsed files"`
+	ErrorNodes        int64                 `json:"error_nodes" doc:"Tree-sitter ERROR or MISSING nodes across parsed files"`
+	Languages         []LanguageStats       `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
+	Files             []FileStats           `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
+	FileListTruncated bool                  `json:"file_list_truncated" doc:"Whether the per-file list was capped at 200 rows"`
+	Lint              semgrep.Report        `json:"lint" nullable:"false" doc:"Semgrep code-smell findings"`
+	History           history.HistoryReport `json:"history" nullable:"false" doc:"Commit history, hotspots, and co-change coupling"`
+	Graph             Graph                 `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
+	DurationMS        int64                 `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
 }
 
 // LanguageStats aggregates parse results for one grammar.
@@ -147,6 +149,19 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 		return nil, err
 	}
 
+	paths := make([]string, 0, len(parsedFiles))
+	for _, file := range parsedFiles {
+		paths = append(paths, file.path)
+	}
+	report(Progress{
+		Phase:        "history",
+		FilesTotal:   len(candidates),
+		FilesDone:    len(candidates),
+		FilesParsed:  result.FilesParsed,
+		FilesSkipped: parseSkipped,
+	})
+	result.History = history.Analyze(ctx, dir, paths)
+
 	report(Progress{
 		Phase:        "linting",
 		FilesTotal:   len(candidates),
@@ -157,13 +172,30 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 	result.Lint = semgrep.Run(ctx, dir)
 
 	report(Progress{
-		Phase:        "finalizing",
+		Phase:        "graphing",
 		FilesTotal:   len(candidates),
 		FilesDone:    len(candidates),
 		FilesParsed:  result.FilesParsed,
 		FilesSkipped: parseSkipped,
 	})
 	result.Graph = buildGraph(dir, parsedFiles)
+
+	report(Progress{
+		Phase:        "naming",
+		FilesTotal:   len(candidates),
+		FilesDone:    len(candidates),
+		FilesParsed:  result.FilesParsed,
+		FilesSkipped: parseSkipped,
+	})
+	nameCommunities(ctx, &result.Graph)
+
+	report(Progress{
+		Phase:        "finalizing",
+		FilesTotal:   len(candidates),
+		FilesDone:    len(candidates),
+		FilesParsed:  result.FilesParsed,
+		FilesSkipped: parseSkipped,
+	})
 
 	sort.Slice(result.Languages, func(i, j int) bool {
 		if result.Languages[i].Lines == result.Languages[j].Lines {
@@ -235,7 +267,7 @@ func cloneRepository(ctx context.Context, repoURL, dir string) error {
 	defer cancel()
 
 	cmd := exec.CommandContext(cloneCtx, "git", "clone",
-		"--depth", "1", "--single-branch", "--no-tags", "--quiet", "--", repoURL, dir)
+		"--filter=blob:none", "--shallow-since=2024-01-01", "--single-branch", "--no-tags", "--quiet", "--", repoURL, dir)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1")
 	var stderr bytes.Buffer
 	cmd.Stdout = io.Discard
@@ -355,6 +387,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 		nodes, errorNodes := countNodes(tree.RootNode())
 		imports := extractImports(file.grammar.id, tree.RootNode(), data)
 		javaPackage, csNamespaces := declaredMetadata(file.grammar.id, tree.RootNode(), data)
+		symbols := extractSymbols(tree.RootNode(), data)
 		tree.Close()
 
 		lines := countLines(data)
@@ -394,6 +427,7 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 			imports:      imports,
 			javaPackage:  javaPackage,
 			csNamespaces: csNamespaces,
+			symbols:      symbols,
 		})
 		return nil
 	}

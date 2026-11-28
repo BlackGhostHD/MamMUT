@@ -46,7 +46,7 @@ type jobStatusOutput struct {
 // AnalyzeJobStatus is the polling response for an asynchronous analysis.
 type AnalyzeJobStatus struct {
 	ID           string           `json:"id"`
-	State        string           `json:"state" enum:"queued,cloning,scanning,parsing,linting,finalizing,complete,error"`
+	State        string           `json:"state" enum:"queued,cloning,scanning,parsing,history,linting,graphing,naming,finalizing,complete,error"`
 	FilesTotal   int              `json:"files_total" doc:"Supported source files found during scanning"`
 	FilesDone    int              `json:"files_done" doc:"Source files processed so far"`
 	FilesParsed  int              `json:"files_parsed"`

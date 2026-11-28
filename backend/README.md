@@ -40,17 +40,20 @@ GET  /api/analyze/jobs/{id}           -> one-off status snapshot
 The SSE stream emits `status` events containing the same payload as the
 snapshot endpoint, sends a heartbeat comment every 15 seconds, and closes after
 `complete` or `error`. `state` moves through `queued`, `cloning`, `scanning`,
-`parsing`, `finalizing`, then `complete` or `error`. `files_total`/`files_done`
-count supported source files; `files_skipped` in progress is parse-phase skips.
-The completed `result` is the same object as the synchronous endpoint.
+`parsing`, `history`, `linting`, `graphing`, `naming`, `finalizing`, then
+`complete` or `error`. `files_total`/`files_done` count supported source files;
+`files_skipped` in progress is parse-phase skips. The completed `result` is the
+same object as the synchronous endpoint.
 
 The graph is partitioned with Louvain modularity optimization over the import
 topology (deterministic seed). `modularity` reports Q; each community includes
 its size, internal/external edge counts, and cohesion
-(`internal / (internal + external)`). Community labels are derived from the
-members' dominant directories for readability; the coloring is topological, not
-directory-based. Files with no resolved imports are omitted and counted in
-`isolated_nodes`; node instability is `out_degree / degree`.
+(`internal / (internal + external)`). Community labels come from the configured
+LLM when available, otherwise from dominant directories. Strongly connected
+import cycles are returned in `graph.cycles`; each file node carries up to 12
+declaration names in `symbols` for naming and inspection. Files with no resolved
+imports are omitted and counted in `isolated_nodes`; node instability is
+`out_degree / degree`.
 
 Edges are extracted from imports/includes/requires/uses in the parsed AST and
 resolved against the repository's files. Go package imports, Java wildcard
@@ -67,6 +70,26 @@ Invalid or non-public URLs return 400, clone failures 422, timeouts 504.
 Go, JavaScript, TypeScript, TSX, Python, Rust, Java, C, C++, C#, Ruby, PHP, and
 Bash, from the official `tree-sitter/tree-sitter-*` grammar modules.
 
+## History and hotspots
+
+The clone keeps the default branch's full commit history with
+`--filter=blob:none`. `history` includes total commit count, date range, recent
+commits, before/after `2025-03-01` period totals, per-file churn hotspots, and
+co-change pairs (files frequently changed in the same non-merge commit). Only
+current parsed files are included in hotspot and co-change results. Analysis
+uses `--name-only` so historical blob fetches are avoided.
+
+## AI cluster naming
+
+When an API key is available, the backend sends only cluster paths and extracted
+declaration names to the CHECK24 LLM gateway. Endpoint:
+`https://llm.hackatum.check24.de/api/v1/proxy/openai/auto/v1/chat/completions`;
+model: `deepseek-v4-flash-0731`. The key is read from `CHECK24`,
+`MAMMUT_AI_API_KEY`, or `LLM_API_KEY`; a root `.env` is loaded on startup. This is
+one bounded call per analysis (25s, 900 output tokens). Failure is non-fatal and
+falls back to directory-derived names. `graph.naming_source` and each
+community's `naming_source` report `ai` vs `heuristic`.
+
 ## Semgrep code smells
 
 After parsing, the backend runs the bundled rules in
@@ -80,8 +103,9 @@ the response; `lint.total` and `lint.rules` retain full counts. The job exposes 
 
 - HTTPS/HTTP URLs only; the host is resolved and private, loopback, link-local,
   and carrier-grade-NAT addresses are rejected.
-- Shallow clone (`--depth 1`), 90 second clone timeout, prompts and LFS downloads
-  disabled. The temporary clone is always removed.
+- Partial clone with full commit history (`--filter=blob:none`), 5 minute clone
+  timeout, prompts and LFS downloads disabled. The temporary clone is always
+  removed.
 - No file-count or file-size caps: every supported file is parsed. The per-file
   response is capped at the 200 largest files, and the rendered graph at 300
   connected files / 2,000 edges, to keep the UI responsive.

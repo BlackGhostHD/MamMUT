@@ -30,33 +30,38 @@ type parsedFile struct {
 	imports      []importRef
 	javaPackage  string
 	csNamespaces []string
+	symbols      []string
 }
 
 // Graph is a file-level dependency graph. Edges point from importer to imported file.
 type Graph struct {
-	Nodes         []GraphNode `json:"nodes" nullable:"false" doc:"Graph nodes, largest degree first"`
-	Edges         []GraphEdge `json:"edges" nullable:"false" doc:"Resolved import edges"`
-	Communities   []Community `json:"communities" nullable:"false" doc:"Louvain communities, largest first"`
-	Modularity    float64     `json:"modularity" doc:"Modularity Q of the detected communities"`
-	Truncated     bool        `json:"truncated" doc:"Whether the graph was capped for rendering"`
-	TotalNodes    int         `json:"total_nodes" doc:"Parsed files"`
-	IsolatedNodes int         `json:"isolated_nodes" doc:"Parsed files with no resolved import edges, omitted from the graph"`
-	TotalEdges    int         `json:"total_edges" doc:"Resolved edges before graph capping"`
+	Nodes         []GraphNode   `json:"nodes" nullable:"false" doc:"Graph nodes, largest degree first"`
+	Edges         []GraphEdge   `json:"edges" nullable:"false" doc:"Resolved import edges"`
+	Cycles        []ImportCycle `json:"cycles" nullable:"false" doc:"Strongly connected import cycles"`
+	Communities   []Community   `json:"communities" nullable:"false" doc:"Louvain communities, largest first"`
+	Modularity    float64       `json:"modularity" doc:"Modularity Q of the detected communities"`
+	Truncated     bool          `json:"truncated" doc:"Whether the graph was capped for rendering"`
+	TotalNodes    int           `json:"total_nodes" doc:"Parsed files"`
+	IsolatedNodes int           `json:"isolated_nodes" doc:"Parsed files with no resolved import edges, omitted from the graph"`
+	TotalEdges    int           `json:"total_edges" doc:"Resolved edges before graph capping"`
+	NamingSource  string        `json:"naming_source" doc:"ai or heuristic"`
+	NamingError   string        `json:"naming_error,omitempty" doc:"AI naming failure, if configured but unsuccessful"`
 }
 
 // GraphNode is one parsed file in the dependency graph.
 type GraphNode struct {
-	ID        string `json:"id" doc:"Stable identifier, the repository-relative path"`
-	Path      string `json:"path"`
-	Label     string `json:"label" doc:"File name for display"`
-	Language  string `json:"language"`
-	Lines     int64  `json:"lines"`
-	Bytes     int64  `json:"bytes"`
-	Nodes     int64  `json:"nodes"`
-	InDegree  int    `json:"in_degree"`
-	OutDegree int    `json:"out_degree"`
-	Degree    int    `json:"degree" doc:"Total import connections in the displayed graph"`
-	Community int    `json:"community" doc:"Detected community id"`
+	ID        string   `json:"id" doc:"Stable identifier, the repository-relative path"`
+	Path      string   `json:"path"`
+	Label     string   `json:"label" doc:"File name for display"`
+	Language  string   `json:"language"`
+	Lines     int64    `json:"lines"`
+	Bytes     int64    `json:"bytes"`
+	Nodes     int64    `json:"nodes"`
+	InDegree  int      `json:"in_degree"`
+	OutDegree int      `json:"out_degree"`
+	Degree    int      `json:"degree" doc:"Total import connections in the displayed graph"`
+	Community int      `json:"community" doc:"Detected community id"`
+	Symbols   []string `json:"symbols" nullable:"false" doc:"Declaration names used for cluster naming"`
 }
 
 // GraphEdge is a resolved import relationship.
@@ -75,6 +80,7 @@ type Community struct {
 	InternalEdges int     `json:"internal_edges" doc:"Edges with both endpoints in this community"`
 	ExternalEdges int     `json:"external_edges" doc:"Edges crossing this community boundary"`
 	Cohesion      float64 `json:"cohesion" doc:"Internal edges / (internal + external), 0..1"`
+	NamingSource  string  `json:"naming_source" doc:"ai or heuristic"`
 }
 
 type fileIndex struct {
@@ -92,6 +98,7 @@ func buildGraph(root string, files []*parsedFile) Graph {
 	graph := Graph{
 		Nodes:       []GraphNode{},
 		Edges:       []GraphEdge{},
+		Cycles:      []ImportCycle{},
 		Communities: []Community{},
 		TotalNodes:  len(files),
 	}
@@ -206,6 +213,7 @@ func buildGraph(root string, files []*parsedFile) Graph {
 			InDegree:  inDegree[file.path],
 			OutDegree: outDegree[file.path],
 			Degree:    inDegree[file.path] + outDegree[file.path],
+			Symbols:   file.symbols,
 		})
 	}
 	sort.Slice(nodes, func(i, j int) bool {
@@ -231,6 +239,7 @@ func buildGraph(root string, files []*parsedFile) Graph {
 
 	graph.Nodes = nodes
 	graph.Edges = displayEdges
+	graph.Cycles = detectCycles(nodes, displayEdges, 50)
 	graph.Communities = communities
 	graph.Modularity = modularity
 	graph.Truncated = truncated

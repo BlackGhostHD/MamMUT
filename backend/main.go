@@ -7,13 +7,46 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"backend/internal/server"
 )
 
+func loadDotEnv() {
+	for _, name := range []string{".env", "../.env", "backend/.env"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			line = strings.TrimPrefix(line, "export ")
+			key, value, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			key = strings.TrimSpace(key)
+			value = strings.TrimSpace(value)
+			if len(value) >= 2 {
+				if (value[0] == '"' && value[len(value)-1] == '"') ||
+					(value[0] == '\'' && value[len(value)-1] == '\'') {
+					value = value[1 : len(value)-1]
+				}
+			}
+			if key != "" && os.Getenv(key) == "" {
+				_ = os.Setenv(key, value)
+			}
+		}
+	}
+}
+
 func main() {
+	loadDotEnv()
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = ":8888"

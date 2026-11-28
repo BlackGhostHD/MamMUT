@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"backend/internal/ainamer"
 	"backend/internal/analyzer"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,6 +22,14 @@ type analyzeInput struct {
 
 type analyzeOutput struct {
 	Body analyzer.Result
+}
+
+type reviewInput struct {
+	Body ainamer.ReviewFacts
+}
+
+type reviewOutput struct {
+	Body ainamer.AIReview
 }
 
 // New builds the Huma API on top of the standard library ServeMux.
@@ -74,7 +83,25 @@ func New() (http.Handler, huma.API) {
 		Tags:        []string{"analysis"},
 	}, map[string]any{"status": AnalyzeJobStatus{}}, jobs.stream)
 
+	huma.Register(api, huma.Operation{
+		OperationID:  "review-analysis",
+		Method:       http.MethodPost,
+		Path:         "/api/analyze/review",
+		Summary:      "Ask the model for an evidence-backed architecture review",
+		Description:  "Generates a short assessment from deterministic analysis facts. No source text is sent.",
+		Tags:         []string{"analysis"},
+		MaxBodyBytes: 256 * 1024,
+	}, reviewAnalysis)
+
 	return mux, api
+}
+
+func reviewAnalysis(ctx context.Context, in *reviewInput) (*reviewOutput, error) {
+	review := ainamer.Review(ctx, in.Body)
+	if !review.Available {
+		return nil, huma.Error503ServiceUnavailable(review.Error)
+	}
+	return &reviewOutput{Body: review}, nil
 }
 
 func analyzeRepository(ctx context.Context, in *analyzeInput) (*analyzeOutput, error) {
