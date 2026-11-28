@@ -77,8 +77,9 @@ worker. Template sources (`*.tera.rs`, Jinja, Handlebars, and Tera block-tag
 content) are skipped instead of counted as syntax errors. Files under
 `testdata`, `fixtures`, or `tests/data` are skipped only when their parse produces
 ERROR/MISSING nodes, so intentionally invalid parser fixtures do not poison the
-report. Test sources remain in the graph but their parser ERROR nodes are not
-scored, since tests may deliberately exercise invalid syntax.
+report. Test sources and generated binding sources remain in the graph but their
+parser ERROR nodes are not scored, since those files may deliberately exercise
+invalid syntax.
 
 ## History and hotspots
 
@@ -120,10 +121,12 @@ progress caption.
 
 After parsing, the backend runs the bundled rules in
 `internal/semgrep/rules.yml` with Semgrep. It uses `semgrep` from `PATH`, falling
-back to `uvx semgrep`. If neither is available, analysis still completes and
-`lint.available` is false with an install hint. Findings are capped at 200 for
-the response; `lint.total` and `lint.rules` retain full counts. The job exposes a
-`linting` phase before `finalizing`.
+back to `uvx semgrep`. It scans the parsed file list directly when it fits a
+safe argv budget, excludes generated/minified trees, uses a 3s per-file timeout,
+and caps jobs at 8. If tooling is unavailable, analysis still completes and
+`lint.available` is false with an install hint. Findings are capped at 200;
+`lint.total` and `lint.rules` retain full counts. SSE reports live `linting`
+status with elapsed time, and the final files_done/files_total count.
 
 ## Safety
 

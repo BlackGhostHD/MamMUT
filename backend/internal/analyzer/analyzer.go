@@ -170,12 +170,45 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 
 	report(Progress{
 		Phase:        "linting",
-		FilesTotal:   len(candidates),
-		FilesDone:    len(candidates),
+		FilesTotal:   len(paths),
 		FilesParsed:  result.FilesParsed,
 		FilesSkipped: parseSkipped,
+		CurrentFile:  "preparing Semgrep scan",
 	})
-	result.Lint = semgrep.Run(ctx, dir)
+	lintDone := make(chan struct{})
+	lintStopped := make(chan struct{})
+	go func() {
+		defer close(lintStopped)
+		started := time.Now()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-lintDone:
+				return
+			case <-ticker.C:
+				report(Progress{
+					Phase:        "linting",
+					FilesTotal:   len(paths),
+					FilesParsed:  result.FilesParsed,
+					FilesSkipped: parseSkipped,
+					CurrentFile:  fmt.Sprintf("Semgrep scanning %d parsed files (%s)", len(paths), time.Since(started).Round(time.Second)),
+				})
+			}
+		}
+	}()
+	result.Lint = semgrep.Run(ctx, dir, paths, func(lint semgrep.Progress) {
+		report(Progress{
+			Phase:        "linting",
+			FilesTotal:   lint.Total,
+			FilesDone:    lint.Done,
+			FilesParsed:  result.FilesParsed,
+			FilesSkipped: parseSkipped,
+			CurrentFile:  lint.Current,
+		})
+	})
+	close(lintDone)
+	<-lintStopped
 
 	report(Progress{
 		Phase:        "graphing",
@@ -460,10 +493,10 @@ func parseFile(ctx context.Context, parser *sitter.Parser, currentGrammar *strin
 		tree.Close()
 		return parseOutcome{skipped: true}
 	}
-	if errorNodes > 0 && isTestPath(file.rel) {
-		// Tests are allowed to use intentionally odd syntax and helper shims.
-		// Keep the file in the graph, but do not let test-only parser noise
-		// dominate the production parse-health score.
+	if errorNodes > 0 && (isTestPath(file.rel) || isGeneratedPath(file.rel)) {
+		// Tests and generated/binding sources are allowed to use odd syntax.
+		// Keep the file in the graph, but do not let parser noise from these
+		// non-authored sources dominate the production parse-health score.
 		errorNodes = 0
 	}
 	imports := extractImports(file.grammar.id, tree.RootNode(), data)
@@ -697,6 +730,34 @@ func isTemplatePath(path string) bool {
 // format strings).
 func isTemplateContent(data []byte) bool {
 	return bytes.Contains(data, []byte("{%")) && bytes.Contains(data, []byte("%}"))
+}
+
+func isGeneratedPath(path string) bool {
+	lower := strings.ToLower(filepath.ToSlash(path))
+	base := lower[strings.LastIndex(lower, "/")+1:]
+	if (strings.HasPrefix(lower, "generated/") || strings.Contains(lower, "/generated/")) ||
+		strings.Contains(lower, ".generated.") ||
+		strings.HasSuffix(base, ".pb.go") ||
+		strings.HasSuffix(base, ".g.cs") ||
+		strings.HasSuffix(base, ".designer.cs") ||
+		strings.HasSuffix(base, ".min.js") ||
+		strings.HasSuffix(base, ".min.css") {
+		return true
+	}
+	if strings.Contains(lower, "/tree_sitter/") {
+		return true
+	}
+	if (strings.HasPrefix(lower, "bindings/") || strings.Contains(lower, "/bindings/")) &&
+		(strings.HasSuffix(base, ".h") || strings.HasSuffix(base, ".c") ||
+			strings.HasSuffix(base, ".cc") || strings.HasSuffix(base, ".m") ||
+			strings.HasSuffix(base, ".mm")) {
+		return true
+	}
+	switch base {
+	case "parser.c", "parser.h", "binding.c", "binding.cc":
+		return strings.HasPrefix(lower, "src/")
+	}
+	return false
 }
 
 func isTestPath(path string) bool {

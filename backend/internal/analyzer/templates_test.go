@@ -64,3 +64,23 @@ func TestTestPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneratedPaths(t *testing.T) {
+	for _, path := range []string{
+		"src/parser.c",
+		"src/tree_sitter/parser.h",
+		"bindings/node/binding.cc",
+		"internal/api/service.pb.go",
+		"web/widgets.min.js",
+		"generated/schema.ts",
+	} {
+		if !isGeneratedPath(path) {
+			t.Fatalf("expected generated path: %s", path)
+		}
+	}
+	for _, path := range []string{"src/main.go", "src/parser.ts", "bindings/python/__init__.py"} {
+		if isGeneratedPath(path) {
+			t.Fatalf("unexpected generated path: %s", path)
+		}
+	}
+}
