@@ -3,10 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import cytoscape, { type Core } from 'cytoscape'
 import type { CodeGraph, Community, GraphEdge, GraphNode } from '../api/client'
 import { communityColor } from '../colors'
+import { sourceUrl } from '../source'
 
 const props = defineProps<{
   graph: CodeGraph
   focusPath?: string
+  repoUrl?: string
+  commit?: string
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
@@ -192,6 +195,11 @@ function filteredModularity(nodes: GraphNode[], edges: GraphEdge[]): number {
   return modularity
 }
 
+function selectedSource(path: string): string | null {
+  if (!props.repoUrl || !props.commit) return null
+  return sourceUrl(props.repoUrl, props.commit, path)
+}
+
 function communityLabel(community: number): string {
   return displayGraph.value.communities.find((entry) => entry.id === community)?.label ?? 'Unknown'
 }
@@ -217,11 +225,49 @@ type Point = { x: number; y: number }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 
-// Deterministic cluster layout: each community gets a packed disc, and the
-// discs are shelf-packed into rows. Nodes never depend on physics/runtime order.
-function communityLayout(graph: CodeGraph): Map<string, Point> {
-  const groups = new Map<number, GraphNode[]>()
-  for (const node of graph.nodes) {
+// Tune the graph here. Community springs are intentionally much stronger than
+// import-edge springs, so each Louvain community contracts into a readable blob.
+const PHYSICS = {
+  iterations: 240,
+  edgeSpring: 0.014,
+  edgeRest: 105,
+  communitySpring: 0.095,
+  communitySeparation: 14000,
+  separationCap: 7,
+  repulsion: 26000,
+  repulsionCap: 30,
+  gravity: 0.0007,
+  damping: 0.82,
+  step: 0.34,
+  maxVelocity: 26,
+}
+
+function hashUnit(text: string, seed: number): number {
+  let hash = 2166136261 ^ seed
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  hash ^= hash >>> 13
+  hash = Math.imul(hash, 0x5bd1e995)
+  hash ^= hash >>> 15
+  return (hash >>> 0) / 4294967296
+}
+
+// Spring layout with deterministic initial conditions. Every node is pulled by
+// import edges, its community centroid, and a weak gravity; short-range
+// repulsion prevents the blobs from collapsing into a single point.
+const layoutCache = new Map<string, Map<string, Point>>()
+
+function springLayout(graph: CodeGraph, seed: number): Map<string, Point> {
+  const nodes = graph.nodes
+  if (nodes.length === 0) return new Map()
+  const signature = `${seed}|${nodes.map((node) => `${node.id}:${node.community}`).join(',')}`
+  const cached = layoutCache.get(signature)
+  if (cached) return cached
+  const indexOf = new Map(nodes.map((node, index) => [node.id, index]))
+  const groups = new Map<number, number[]>()
+  for (const [index, node] of nodes.entries()) {
     const group = groups.get(node.community)
     if (group) group.push(index)
     else groups.set(node.community, [index])
@@ -250,28 +296,142 @@ function communityLayout(graph: CodeGraph): Map<string, Point> {
     }
   }
 
-  for (const cluster of clusters) {
-    const diameter = cluster.radius * 2
-    if (cursorX > 0 && cursorX + diameter > rowWidth) {
-      cursorX = 0
-      cursorY += rowHeight + gap
-      rowHeight = 0
-    }
-    const centerX = cursorX + cluster.radius
-    const centerY = cursorY + cluster.radius
-    cluster.nodes.forEach((node, index) => {
-      const radius = index === 0 ? 0 : 48 * Math.sqrt(index)
-      const angle = index * GOLDEN_ANGLE
-      positions.set(node.id, {
-        x: centerX + Math.cos(angle) * radius,
-        y: centerY + Math.sin(angle) * radius,
-      })
+  const edges = graph.edges
+    .map((edge) => {
+      const source = indexOf.get(edge.source)
+      const target = indexOf.get(edge.target)
+      const crossCommunity =
+        source !== undefined &&
+        target !== undefined &&
+        nodes[source].community !== nodes[target].community
+      return {
+        source,
+        target,
+        weight: (1 + Math.log2(edge.weight + 1) * 0.35) * (crossCommunity ? 0.18 : 1),
+      }
     })
-    cursorX += diameter + gap
-    rowHeight = Math.max(rowHeight, diameter)
+    .filter(
+      (edge): edge is { source: number; target: number; weight: number } =>
+        edge.source !== undefined && edge.target !== undefined && edge.source !== edge.target,
+    )
+
+  const forces = nodes.map<Point>(() => ({ x: 0, y: 0 }))
+
+  const iterations = nodes.length > 240 ? 120 : nodes.length > 160 ? 160 : PHYSICS.iterations
+  for (let iteration = 0; iteration < iterations; iteration++) {
+    for (const force of forces) {
+      force.x = 0
+      force.y = 0
+    }
+
+    // Universal short-range repulsion.
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = positions[j].x - positions[i].x
+        const dy = positions[j].y - positions[i].y
+        const distance = Math.max(1, Math.hypot(dx, dy))
+        const force = Math.min(
+          PHYSICS.repulsion / (distance * distance),
+          PHYSICS.repulsionCap,
+        )
+        const fx = (dx / distance) * force
+        const fy = (dy / distance) * force
+        forces[i].x -= fx
+        forces[i].y -= fy
+        forces[j].x += fx
+        forces[j].y += fy
+      }
+    }
+
+    // Communities are held together by a strong inward spring.
+    const centroids = new Map<number, Point>()
+    for (const [community, members] of groups) {
+      if (members.length === 0) continue
+      let centroidX = 0
+      let centroidY = 0
+      for (const nodeIndex of members) {
+        centroidX += positions[nodeIndex].x
+        centroidY += positions[nodeIndex].y
+      }
+      centroidX /= members.length
+      centroidY /= members.length
+      centroids.set(community, { x: centroidX, y: centroidY })
+      if (members.length < 2) continue
+      for (const nodeIndex of members) {
+        forces[nodeIndex].x += (centroidX - positions[nodeIndex].x) * PHYSICS.communitySpring
+        forces[nodeIndex].y += (centroidY - positions[nodeIndex].y) * PHYSICS.communitySpring
+      }
+    }
+
+    // Community centroids repel each other so connected blobs do not merge.
+    const centroidEntries = [...centroids.entries()]
+    for (let a = 0; a < centroidEntries.length; a++) {
+      for (let b = a + 1; b < centroidEntries.length; b++) {
+        const [communityA, centerA] = centroidEntries[a]
+        const [communityB, centerB] = centroidEntries[b]
+        const dx = centerB.x - centerA.x
+        const dy = centerB.y - centerA.y
+        const distance = Math.max(1, Math.hypot(dx, dy))
+        const force = Math.min(
+          PHYSICS.communitySeparation / (distance * distance),
+          PHYSICS.separationCap,
+        )
+        const fx = (dx / distance) * force
+        const fy = (dy / distance) * force
+        for (const nodeIndex of groups.get(communityA) ?? []) {
+          forces[nodeIndex].x -= fx
+          forces[nodeIndex].y -= fy
+        }
+        for (const nodeIndex of groups.get(communityB) ?? []) {
+          forces[nodeIndex].x += fx
+          forces[nodeIndex].y += fy
+        }
+      }
+    }
+
+    // Import edges act as weaker springs, including across communities.
+    for (const edge of edges) {
+      const source = positions[edge.source]
+      const target = positions[edge.target]
+      const dx = target.x - source.x
+      const dy = target.y - source.y
+      const distance = Math.max(1, Math.hypot(dx, dy))
+      const force = PHYSICS.edgeSpring * (distance - PHYSICS.edgeRest) * edge.weight
+      const fx = (dx / distance) * force
+      const fy = (dy / distance) * force
+      forces[edge.source].x += fx
+      forces[edge.source].y += fy
+      forces[edge.target].x -= fx
+      forces[edge.target].y -= fy
+    }
+
+    // Weak centering keeps disconnected blobs on screen.
+    for (let i = 0; i < nodes.length; i++) {
+      forces[i].x -= positions[i].x * PHYSICS.gravity
+      forces[i].y -= positions[i].y * PHYSICS.gravity
+      velocities[i].x = (velocities[i].x + forces[i].x * PHYSICS.step) * PHYSICS.damping
+      velocities[i].y = (velocities[i].y + forces[i].y * PHYSICS.step) * PHYSICS.damping
+      velocities[i].x = Math.max(
+        -PHYSICS.maxVelocity,
+        Math.min(PHYSICS.maxVelocity, velocities[i].x),
+      )
+      velocities[i].y = Math.max(
+        -PHYSICS.maxVelocity,
+        Math.min(PHYSICS.maxVelocity, velocities[i].y),
+      )
+      positions[i].x += velocities[i].x
+      positions[i].y += velocities[i].y
+    }
   }
 
-  return positions
+  const result = new Map(nodes.map((node, index) => [node.id, positions[index]]))
+  layoutCache.set(signature, result)
+  while (layoutCache.size > 8) {
+    const oldest = layoutCache.keys().next().value
+    if (oldest === undefined) break
+    layoutCache.delete(oldest)
+  }
+  return result
 }
 
 function clearCommunityHighlight() {
@@ -728,6 +888,15 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p class="node-path"><code>{{ selected.path }}</code></p>
+          <a
+            v-if="selectedSource(selected.path)"
+            class="node-source"
+            :href="selectedSource(selected.path) ?? undefined"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open source ↗
+          </a>
           <dl>
             <div>
               <dt>Language</dt>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AnalyzeResult } from '../api/client'
+import { sourceUrl } from '../source'
 
 const props = defineProps<{
   result: AnalyzeResult
@@ -80,6 +81,17 @@ const SEVERITY_BASE: Record<Severity, number> = {
 const MAX_SUBSCORE = 1999
 
 const numberFormat = new Intl.NumberFormat()
+
+function sourceHref(item?: QualityItem): string | null {
+  if (!item?.path) return null
+  const line = item.location?.match(/:(\d+)$/)?.[1]
+  return sourceUrl(
+    props.result.repo_url,
+    props.result.commit,
+    item.path,
+    line ? Number(line) : undefined,
+  )
+}
 
 function formatNumber(value: number): string {
   return numberFormat.format(value)
@@ -618,7 +630,18 @@ function exportMarkdown() {
               >
                 Open file
               </button>
-              <span v-else class="no-action" aria-hidden="true">—</span>
+              <a
+                v-if="item.path && sourceHref(item)"
+                class="row-source"
+                :href="sourceHref(item) ?? undefined"
+                target="_blank"
+                rel="noreferrer"
+                :title="`Open ${item.path} on the source host`"
+                @click.stop
+              >
+                Source ↗
+              </a>
+              <span v-if="!item.path" class="no-action" aria-hidden="true">—</span>
             </td>
           </tr>
         </tbody>

@@ -73,6 +73,47 @@ const progressMemes = [
   'TODO: understand this codebase. FIXME: everything.',
   'Measure twice. Refactor once. Ship anyway.',
   'No code was harmed. Emotionally, maybe.',
+  'Architecture: the part of the code nobody wants to own.',
+  'I came for the files. I stayed for the coupling.',
+  'This graph has lore.',
+  'Louvain called. It wants its clusters back.',
+  'Every import cycle is a group project.',
+  'The hotspot is where the problem keeps returning.',
+  'The model saw the facts, not the source. It still judged us.',
+  'Semgrep found feelings.',
+  'One does not simply read 41,000 AST nodes.',
+  'The dependency arrows are not decorative.',
+  'We measured twice and refactored anyway.',
+  'No tests? Bold architecture.',
+  'The architecture is fine. The imports are the issue.',
+  'Graph go brrr.',
+  'Community detection: group therapy for files.',
+  'This is not spaghetti; it is a modularity optimization result.',
+  'The bug lives in the file that changes every day.',
+  'Coupling: the only relationship that survives refactors.',
+  'If it compiles, ship it. If not, blame the template.',
+  'Parsing errors are just code expressing itself.',
+  'This codebase has a favorite file. It is the hotspot.',
+  'Churn, baby, churn.',
+  'The graph is undirected. The blame is not.',
+  "The legend is the map's gossip.",
+  'We put the fun in functional decomposition.',
+  'AI review is on demand. So is regret.',
+  'I have seen enough. Ship the architecture.',
+  'Abstraction is a promise with a longer compile time.',
+  'This module has a side quest.',
+  'The imports are the plot.',
+  'A monorepo is a group chat with folders.',
+  'We do not have technical debt. We have technical lore.',
+  'Refactoring is archaeology with tests.',
+  'The architecture diagram is load-bearing.',
+  'The cache is warm. The team is not.',
+  'Ship it before the graph grows another edge.',
+  'Every TODO is a tiny time capsule.',
+  'The cyclomatic complexity is a lifestyle.',
+  'Somewhere in here is a file that knows everything.',
+  'The best architecture is the one you can still explain.',
+  'We parsed the repo. The repo parsed us back.',
 ]
 const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
 const gifIndex = ref(0)
@@ -256,11 +297,58 @@ function stepDetail(id: string): string {
   return analysisSteps.find((step) => step.id === id)?.hint ?? ''
 }
 
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let value = state
+    value = Math.imul(value ^ (value >>> 15), value | 1)
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+let shuffleRandom: () => number = Math.random
+let memeBag: number[] = []
+let gifBag: number[] = []
+
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items]
+  for (let index = copy.length - 1; index > 0; index--) {
+    const swap = Math.floor(shuffleRandom() * (index + 1))
+    ;[copy[index], copy[swap]] = [copy[swap], copy[index]]
+  }
+  return copy
+}
+
+function resetShuffleBags() {
+  shuffleRandom = mulberry32((Math.random() * 0xffffffff) >>> 0)
+  memeBag = shuffled(progressMemes.map((_, index) => index))
+  gifBag = shuffled(trendingGifs.value.map((_, index) => index))
+}
+
+function nextMeme() {
+  if (memeBag.length === 0) {
+    memeBag = shuffled(progressMemes.map((_, index) => index))
+  }
+  memeIndex.value = memeBag.pop() ?? 0
+  if (trendingGifs.value.length > 0) {
+    if (gifBag.length === 0) {
+      gifBag = shuffled(trendingGifs.value.map((_, index) => index))
+    }
+    gifIndex.value = gifBag.pop() ?? 0
+  }
+}
+
 async function loadTrendingMemes() {
   try {
     const { data, error } = await fetchTrendingMemes()
     if (!error && data?.available) {
-      trendingGifs.value = data.gifs.slice(0, 12)
+      trendingGifs.value = data.gifs.slice(0, 100)
+      gifBag = shuffled(trendingGifs.value.map((_, index) => index))
+      if (loading.value && gifBag.length > 0) {
+        gifIndex.value = gifBag.pop() ?? 0
+      }
     }
   } catch {
     // Text memes remain available.
@@ -274,9 +362,7 @@ function currentGif(): MemeGif | null {
 
 function startMemes() {
   if (memeTimer !== null) return
-  memeTimer = setInterval(() => {
-    memeIndex.value = (memeIndex.value + 1) % progressMemes.length
-  }, 4200)
+  memeTimer = setInterval(nextMeme, 4200)
 }
 
 function stopMemes() {
@@ -307,7 +393,8 @@ async function analyze() {
   loading.value = true
   errorMessage.value = ''
   result.value = null
-  memeIndex.value = Math.floor(Math.random() * progressMemes.length)
+  resetShuffleBags()
+  nextMeme()
   startMemes()
   await nextTick()
   document.querySelector('.progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })

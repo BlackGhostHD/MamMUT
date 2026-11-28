@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AnalyzeResult, Hotspot } from '../api/client'
 import QualityReport from './QualityReport.vue'
 import AIReview from './AIReview.vue'
 import { communityColor, pastelAt } from '../colors'
+import { sourceUrl } from '../source'
 
 const DependencyGraph = defineAsyncComponent(() => import('./DependencyGraph.vue'))
 
@@ -64,6 +65,8 @@ const coChangeGraph = computed(() => {
   return { nodes, links, width, height }
 })
 const focusedPath = ref('')
+const fileQuery = ref('')
+const lintQuery = ref('')
 const themeTick = ref(0)
 const graphAnchor = ref<HTMLElement | null>(null)
 
@@ -79,11 +82,43 @@ function handleThemeChange() {
   themeTick.value++
 }
 
+watch(
+  () => props.result,
+  () => {
+    fileQuery.value = ''
+    lintQuery.value = ''
+  },
+)
+
 onMounted(() => window.addEventListener('mammut-appearance', handleThemeChange))
 onBeforeUnmount(() => window.removeEventListener('mammut-appearance', handleThemeChange))
 
+const filteredFindings = computed(() => {
+  const needle = lintQuery.value.trim().toLowerCase()
+  if (!needle) return props.result.lint.findings
+  return props.result.lint.findings.filter((finding) =>
+    [finding.rule_id, finding.path, finding.message, finding.severity].some((value) =>
+      value.toLowerCase().includes(needle),
+    ),
+  )
+})
+
+const filteredFiles = computed(() => {
+  const needle = fileQuery.value.trim().toLowerCase()
+  if (!needle) return props.result.files
+  return props.result.files.filter(
+    (file) =>
+      file.path.toLowerCase().includes(needle) ||
+      file.language.toLowerCase().includes(needle),
+  )
+})
+
 function formatNumber(value: number): string {
   return numberFormat.format(value)
+}
+
+function sourceHref(path?: string, line?: number): string | null {
+  return path ? sourceUrl(props.result.repo_url, props.result.commit, path, line) : null
 }
 
 function formatBytes(value: number): string {
@@ -192,7 +227,12 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
     <template v-else>
       <div ref="graphAnchor">
-        <DependencyGraph :graph="props.result.graph" :focus-path="focusedPath" />
+        <DependencyGraph
+          :graph="props.result.graph"
+          :focus-path="focusedPath"
+          :repo-url="props.result.repo_url"
+          :commit="props.result.commit"
+        />
       </div>
 
       <div class="table-block">
@@ -364,8 +404,12 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
       <div class="table-block">
         <div class="table-heading">
           <h2><span class="section-index">06</span>Code smells</h2>
+          <label v-if="props.result.lint.available" class="table-filter">
+            <span class="visually-hidden">Filter code smells</span>
+            <input v-model="lintQuery" type="search" placeholder="Filter rule, path, or message…" />
+          </label>
           <span v-if="props.result.lint.available">
-            {{ formatNumber(props.result.lint.total) }} findings
+            {{ formatNumber(filteredFindings.length) }} shown
           </span>
           <span v-else>Semgrep unavailable</span>
         </div>
@@ -403,7 +447,7 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                 </thead>
                 <tbody>
                   <tr
-                    v-for="(finding, index) in props.result.lint.findings"
+                    v-for="(finding, index) in filteredFindings"
                     :key="`${finding.rule_id}-${finding.path}-${finding.start_line}-${index}`"
                   >
                     <td>
@@ -413,7 +457,14 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                     </td>
                     <td><code>{{ finding.rule_id }}</code></td>
                     <td class="lint-location">
-                      <code>{{ finding.path }}:{{ finding.start_line }}</code>
+                      <a
+                        v-if="sourceHref(finding.path, finding.start_line)"
+                        :href="sourceHref(finding.path, finding.start_line) ?? undefined"
+                        target="_blank"
+                        rel="noreferrer"
+                        class="source-inline"
+                      ><code>{{ finding.path }}:{{ finding.start_line }}</code></a>
+                      <code v-else>{{ finding.path }}:{{ finding.start_line }}</code>
                     </td>
                     <td class="lint-message-cell">{{ finding.message }}</td>
                   </tr>
@@ -431,10 +482,14 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
       <div class="table-block">
         <div class="table-heading">
           <h2><span class="section-index">07</span>Largest parsed files</h2>
-          <span>by AST nodes</span>
+          <label class="table-filter">
+            <span class="visually-hidden">Filter parsed files</span>
+            <input v-model="fileQuery" type="search" placeholder="Filter path or language…" />
+          </label>
+          <span>{{ filteredFiles.length }} shown</span>
         </div>
         <div class="table-scroll">
-          <table>
+          <table class="file-table">
             <thead>
               <tr>
                 <th scope="col">Path</th>
@@ -446,13 +501,27 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="file in props.result.files" :key="file.path">
-                <td class="path-cell" :title="file.path"><code>{{ file.path }}</code></td>
-                <td>{{ file.language }}</td>
-                <td class="numeric">{{ formatNumber(file.lines) }}</td>
-                <td class="numeric">{{ formatBytes(file.bytes) }}</td>
-                <td class="numeric">{{ formatNumber(file.nodes) }}</td>
-                <td class="numeric" :class="{ 'has-errors': file.error_nodes > 0 }">
+              <tr v-for="file in filteredFiles" :key="file.path">
+                <td class="path-cell" :title="file.path">
+                  <a
+                    v-if="sourceHref(file.path)"
+                    :href="sourceHref(file.path) ?? undefined"
+                    target="_blank"
+                    rel="noreferrer"
+                    class="source-inline"
+                  ><code>{{ file.path }}</code></a>
+                  <code v-else>{{ file.path }}</code>
+                  <span class="mobile-file-meta">
+                    {{ file.language }} · {{ formatNumber(file.lines) }} lines ·
+                    {{ formatNumber(file.nodes) }} nodes
+                    <em v-if="file.error_nodes > 0">{{ formatNumber(file.error_nodes) }} errors</em>
+                  </span>
+                </td>
+                <td class="file-language">{{ file.language }}</td>
+                <td class="numeric file-lines">{{ formatNumber(file.lines) }}</td>
+                <td class="numeric file-bytes">{{ formatBytes(file.bytes) }}</td>
+                <td class="numeric file-nodes">{{ formatNumber(file.nodes) }}</td>
+                <td class="numeric file-errors" :class="{ 'has-errors': file.error_nodes > 0 }">
                   {{ formatNumber(file.error_nodes) }}
                 </td>
               </tr>

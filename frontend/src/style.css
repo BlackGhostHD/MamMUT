@@ -27,6 +27,17 @@
   box-sizing: border-box;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 html,
 body {
   margin: 0;
@@ -2014,7 +2025,7 @@ html[data-theme='blueprint'] .table-heading {
   border-bottom: 1px dashed rgba(94, 231, 255, 0.3);
 }
 
-html[data-theme='blueprint'] .table-heading::before,
+html[data-theme='blueprint'] .table-heading h2::before,
 html[data-theme='blueprint'] .section-heading::before {
   content: '';
   display: inline-block;
