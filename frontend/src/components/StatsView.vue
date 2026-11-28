@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { AnalyzeResult, Hotspot } from '../api/client'
+import type { AIReview as AIReviewData, AnalyzeResult, Hotspot } from '../api/client'
 import QualityReport from './QualityReport.vue'
 import AIReview from './AIReview.vue'
 import ArchitectureRead from './ArchitectureRead.vue'
@@ -11,6 +11,8 @@ const DependencyGraph = defineAsyncComponent(() => import('./DependencyGraph.vue
 
 const props = defineProps<{
   result: AnalyzeResult
+  demo?: boolean
+  demoReview?: AIReviewData | null
 }>()
 
 const numberFormat = new Intl.NumberFormat()
@@ -41,30 +43,39 @@ function nodeColor(path: string): string {
   return communityColor(node?.community ?? -1)
 }
 
-const coChangeGraph = computed(() => {
+const coChangePairs = computed(() => {
   void themeTick.value
-  const pairs = (props.result.history.co_changes ?? []).slice(0, 8)
-  const paths = [...new Set(pairs.flatMap((pair) => [pair.source, pair.target]))]
-  const width = 760
-  const height = 300
-  const radius = 112
-  const nodes = paths.map((path, index) => {
-    const angle = (index / Math.max(1, paths.length)) * Math.PI * 2 - Math.PI / 2
-    return {
-      path,
-      label: path.split('/').pop() ?? path,
-      x: width / 2 + Math.cos(angle) * radius,
-      y: height / 2 + Math.sin(angle) * radius,
-    }
-  })
-  const byPath = new Map(nodes.map((node) => [node.path, node]))
-  const links = pairs.flatMap((pair) => {
-    const source = byPath.get(pair.source)
-    const target = byPath.get(pair.target)
-    return source && target ? [{ ...pair, source, target }] : []
-  })
-  return { nodes, links, width, height }
+  const commitsByPath = new Map(
+    (props.result.history.hotspots ?? []).map((hotspot) => [hotspot.path, hotspot.commits]),
+  )
+  const all = (props.result.history.co_changes ?? [])
+    .map((pair) => ({
+      ...pair,
+      sourceLabel: pair.source.split('/').pop() ?? pair.source,
+      targetLabel: pair.target.split('/').pop() ?? pair.target,
+      sourceColor: nodeColor(pair.source),
+      targetColor: nodeColor(pair.target),
+    }))
+    .filter((pair) => pair.count > 0)
+  const repeated = all.filter((pair) => pair.count > 1)
+  const shown = (repeated.length > 0 ? repeated : all).slice(0, 8)
+  const maxCount = Math.max(1, ...shown.map((pair) => pair.count))
+  return {
+    oneOff: repeated.length === 0 && all.length > 0,
+    pairs: shown.map((pair, index) => {
+      const sourceCommits = commitsByPath.get(pair.source) ?? 0
+      const targetCommits = commitsByPath.get(pair.target) ?? 0
+      const smallerHistory = Math.min(sourceCommits, targetCommits)
+      return {
+        ...pair,
+        index,
+        width: (pair.count / maxCount) * 100,
+        share: smallerHistory > 0 ? pair.count / smallerHistory : null,
+      }
+    }),
+  }
 })
+
 const focusedPath = ref('')
 const fileQuery = ref('')
 const lintQuery = ref('')
@@ -151,6 +162,11 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
 
 <template>
   <section class="results" aria-live="polite">
+    <div v-if="props.demo" class="demo-banner">
+      <strong>Cached Artemis demo</strong>
+      <span>No clone, no live model call · simulation only</span>
+    </div>
+
     <section class="dossier-cover">
       <div class="dossier-topline">
         <span class="dossier-label">Architecture field report</span>
@@ -222,7 +238,12 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
     </section>
 
     <QualityReport :result="props.result" @select-path="focusPath" />
-    <AIReview :result="props.result" @select-path="focusPath" />
+    <AIReview
+      :result="props.result"
+      :demo="props.demo"
+      :demo-review="props.demoReview"
+      @select-path="focusPath"
+    />
     <ArchitectureRead :result="props.result" />
 
     <div v-if="props.result.languages.length === 0" class="empty">
@@ -309,38 +330,52 @@ function hotspotTrend(hotspot: Hotspot): 'emerging' | 'cooling' | 'steady' {
                 </li>
               </ul>
             </div>
-            <div class="history-list-block">
-              <h3>Changes together</h3>
-              <svg
-                v-if="coChangeGraph.nodes.length > 0"
-                class="cochange-graph"
-                :viewBox="`0 0 ${coChangeGraph.width} ${coChangeGraph.height}`"
-                role="img"
-                aria-label="Co-change network"
-              >
-                <line
-                  v-for="link in coChangeGraph.links"
-                  :key="`${link.source.path}-${link.target.path}`"
-                  :x1="link.source.x"
-                  :y1="link.source.y"
-                  :x2="link.target.x"
-                  :y2="link.target.y"
-                  :stroke-width="Math.min(6, 1 + link.count / 6)"
-                  stroke="var(--accent)"
-                  stroke-opacity="0.5"
-                />
-                <g
-                  v-for="node in coChangeGraph.nodes"
-                  :key="node.path"
-                  class="cochange-node"
-                  @click="focusPath(node.path)"
+            <div class="history-list-block cochange-block">
+              <div class="cochange-heading">
+                <h3>Co-change coupling</h3>
+                <span>{{ coChangePairs.pairs.length }} pairs</span>
+              </div>
+              <p class="cochange-explainer">
+                Files that appeared in the same non-merge commit. Count is the number of shared
+                commits; this is coupling evidence, not a claim that one file causes the other.
+              </p>
+              <div v-if="coChangePairs.pairs.length > 0" class="cochange-pairs">
+                <button
+                  v-for="pair in coChangePairs.pairs"
+                  :key="`${pair.source}-${pair.target}`"
+                  type="button"
+                  class="cochange-row"
+                  :title="`${pair.source} ↔ ${pair.target} · ${pair.count} shared commits`"
+                  @click="focusPath(pair.source)"
                 >
-                  <title>{{ node.path }}</title>
-                  <circle :cx="node.x" :cy="node.y" r="9" :fill="nodeColor(node.path)" />
-                  <text :x="node.x" :y="node.y + 22" text-anchor="middle">{{ node.label }}</text>
-                </g>
-              </svg>
+                  <span class="cochange-rank">{{ pair.index + 1 }}</span>
+                  <span class="cochange-swatches" aria-hidden="true">
+                    <i :style="{ backgroundColor: pair.sourceColor }"></i>
+                    <i :style="{ backgroundColor: pair.targetColor }"></i>
+                  </span>
+                  <span class="cochange-files">
+                    <strong>{{ pair.sourceLabel }}</strong>
+                    <span aria-hidden="true">↔</span>
+                    <strong>{{ pair.targetLabel }}</strong>
+                  </span>
+                  <span class="cochange-count">{{ pair.count }}×</span>
+                  <span class="cochange-track" aria-hidden="true">
+                    <span :style="{ width: `${pair.width}%` }"></span>
+                  </span>
+                  <span class="cochange-pathline">
+                    <code>{{ pair.source }}</code>
+                    <span aria-hidden="true">↔</span>
+                    <code>{{ pair.target }}</code>
+                  </span>
+                  <span v-if="pair.share !== null" class="cochange-share">
+                    {{ Math.round(pair.share * 100) }}% of smaller history
+                  </span>
+                </button>
+              </div>
               <p v-else class="lint-message">No repeated co-changes among current files.</p>
+              <p v-if="coChangePairs.oneOff" class="cochange-note">
+                No pair repeats across commits; showing the strongest single co-occurrences.
+              </p>
             </div>
           </div>
 

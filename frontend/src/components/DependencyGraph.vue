@@ -731,7 +731,7 @@ async function renderGraph() {
   cy = cytoscape({
     container: container.value,
     elements,
-    wheelSensitivity: 0.2,
+    wheelSensitivity: 1.2,
     pixelRatio: 1,
     style: [
       {

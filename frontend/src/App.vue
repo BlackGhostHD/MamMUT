@@ -4,6 +4,7 @@ import {
   analysisEventsURL,
   startAnalysis,
   fetchTrendingMemes,
+  type AIReview,
   type AnalyzeJob,
   type AnalyzeResult,
   type MemeGif,
@@ -35,6 +36,10 @@ const loading = ref(false)
 const errorMessage = ref('')
 const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
+const demoMode = ref(false)
+const demoReview = ref<AIReview | null>(null)
+const demoDataURL = `${import.meta.env.BASE_URL}demo/artemis.json`
+const DEMO_REPO = 'https://github.com/ls1intum/Artemis'
 
 const railLanguages = computed(() => {
   void highContrast.value
@@ -203,6 +208,8 @@ function clearHistory() {
 
 function openHistory(entry: HistoryEntry) {
   stopStream()
+  demoMode.value = false
+  demoReview.value = null
   loading.value = false
   errorMessage.value = ''
   job.value = null
@@ -232,18 +239,14 @@ const analysisSteps = [
 const progressPercent = computed(() => {
   const current = job.value
   if (!current) return null
-  if (current.state === 'parsing') {
-    if (current.files_total === 0) return null
-    return Math.min(100, Math.round((current.files_done / current.files_total) * 100))
-  }
   if (current.state === 'complete') return 100
   if (current.state === 'queued' || current.state === 'cloning' || current.state === 'scanning') {
     return null
   }
   const index = analysisSteps.findIndex((step) => step.id === current.state)
   if (index < 0) return null
-  if (current.state === 'linting' && current.files_total > 0) {
-    if (current.files_done === 0) return null
+  if ((current.state === 'parsing' || current.state === 'linting') && current.files_total > 0) {
+    if (current.state === 'linting' && current.files_done === 0) return null
     const fraction = Math.min(1, current.files_done / current.files_total)
     return Math.round(((index + fraction) / analysisSteps.length) * 100)
   }
@@ -392,11 +395,95 @@ function fail(message: string) {
   stopMemes()
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function demoJob(state: string, total: number, done = total, currentFile = ''): AnalyzeJob {
+  return {
+    id: 'demo-artemis',
+    state,
+    files_total: total,
+    files_done: done,
+    files_parsed: done,
+    files_skipped: 0,
+    current_file: currentFile,
+  } as AnalyzeJob
+}
+
+async function startArtemisDemo() {
+  if (loading.value) return
+  stopStream()
+  stopMemes()
+  demoMode.value = true
+  demoReview.value = null
+  job.value = null
+  result.value = null
+  errorMessage.value = ''
+  loading.value = true
+  repoUrl.value = DEMO_REPO
+  resetShuffleBags()
+  nextMeme()
+  startMemes()
+  await nextTick()
+  document.querySelector('.progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  try {
+    const response = await fetch(demoDataURL, { cache: 'no-cache' })
+    if (!response.ok) throw new Error('Cached Artemis demo was not found.')
+    const data = (await response.json()) as {
+      analysis?: AnalyzeResult
+      review?: AIReview | null
+    }
+    if (!data.analysis) throw new Error('Cached Artemis demo is incomplete.')
+
+    const total = Math.max(1, data.analysis.files_parsed)
+    const phases: Array<{ state: string; ms: number; current: string }> = [
+      { state: 'cloning', ms: 650, current: 'cached demo · repository snapshot' },
+      { state: 'scanning', ms: 450, current: 'cached demo · source tree indexed' },
+      { state: 'parsing', ms: 1500, current: 'cached demo · tree-sitter parse record' },
+      { state: 'history', ms: 650, current: 'cached demo · commit history and hotspots' },
+      { state: 'linting', ms: 950, current: 'cached demo · Semgrep findings' },
+      { state: 'graphing', ms: 550, current: 'cached demo · communities and imports' },
+      { state: 'naming', ms: 800, current: 'cached demo · AI community names' },
+      { state: 'finalizing', ms: 350, current: 'cached demo · report assembled' },
+    ]
+
+    for (const phase of phases) {
+      if (phase.state === 'parsing') {
+        for (let step = 1; step <= 8; step++) {
+          job.value = demoJob(
+            'parsing',
+            total,
+            Math.round((total * step) / 8),
+            `${Math.round((total * step) / 8).toLocaleString()} cached files`,
+          )
+          await sleep(phase.ms / 8)
+        }
+      } else {
+        job.value = demoJob(phase.state, total, phase.state === 'linting' ? 0 : total, phase.current)
+        await sleep(phase.ms)
+      }
+    }
+
+    result.value = data.analysis
+    demoReview.value = data.review ?? null
+    loading.value = false
+    job.value = null
+    stopMemes()
+  } catch (cause) {
+    demoMode.value = false
+    fail(cause instanceof Error ? cause.message : 'Could not load the cached demo.')
+  }
+}
+
 async function analyze() {
   const url = repoUrl.value.trim()
   if (!url || loading.value) return
 
   stopStream()
+  demoMode.value = false
+  demoReview.value = null
   job.value = null
   loading.value = true
   errorMessage.value = ''
@@ -479,16 +566,21 @@ onBeforeUnmount(() => {
   <div class="page">
     <div class="design-bar">
       <span class="design-label">MamMUT / blueprint</span>
-      <button
-        type="button"
-        class="contrast-switch"
-        role="switch"
-        :aria-checked="highContrast"
-        @click="setHighContrast(!highContrast)"
-      >
-        <span class="contrast-track" aria-hidden="true"><span class="contrast-thumb"></span></span>
-        High contrast
-      </button>
+      <div class="design-actions">
+        <button type="button" class="demo-trigger" :disabled="loading" @click="startArtemisDemo">
+          Artemis demo
+        </button>
+        <button
+          type="button"
+          class="contrast-switch"
+          role="switch"
+          :aria-checked="highContrast"
+          @click="setHighContrast(!highContrast)"
+        >
+          <span class="contrast-track" aria-hidden="true"><span class="contrast-thumb"></span></span>
+          High contrast
+        </button>
+      </div>
     </div>
     <header class="masthead">
       <p class="eyebrow">MamMUT</p>
@@ -645,6 +737,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="sample-block">
+        <button type="button" class="demo-launch" :disabled="loading" @click="startArtemisDemo">
+          <span>Run cached Artemis demo</span>
+          <em>Full report + AI assessment · simulated progress</em>
+        </button>
         <p class="rail-kicker">Try a known repository</p>
         <div class="sample-buttons">
           <button
@@ -666,6 +762,11 @@ onBeforeUnmount(() => {
       {{ errorMessage }}
     </p>
 
-    <StatsView v-if="result" :result="result" />
+    <StatsView
+      v-if="result"
+      :result="result"
+      :demo="demoMode"
+      :demo-review="demoReview"
+    />
   </div>
 </template>

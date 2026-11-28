@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   requestAIReview,
   type AIReview,
@@ -9,6 +9,8 @@ import {
 
 const props = defineProps<{
   result: AnalyzeResult
+  demo?: boolean
+  demoReview?: AIReview | null
 }>()
 
 const emit = defineEmits<{
@@ -18,6 +20,20 @@ const emit = defineEmits<{
 const review = ref<AIReview | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
+let demoTimer: ReturnType<typeof setTimeout> | null = null
+
+function simulateCachedReview() {
+  if (!props.demoReview) return
+  if (demoTimer !== null) clearTimeout(demoTimer)
+  review.value = null
+  errorMessage.value = ''
+  loading.value = true
+  demoTimer = setTimeout(() => {
+    review.value = props.demoReview ?? null
+    loading.value = false
+    demoTimer = null
+  }, 1400)
+}
 
 function buildFacts(): ReviewFacts {
   const result = props.result
@@ -51,6 +67,10 @@ function buildFacts(): ReviewFacts {
 
 async function runReview() {
   if (loading.value) return
+  if (props.demo) {
+    simulateCachedReview()
+    return
+  }
   loading.value = true
   errorMessage.value = ''
   review.value = null
@@ -71,6 +91,30 @@ async function runReview() {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  if (props.demo && props.demoReview) simulateCachedReview()
+})
+
+watch(
+  () => props.result,
+  () => {
+    review.value = null
+    errorMessage.value = ''
+    if (props.demo && props.demoReview) simulateCachedReview()
+  },
+)
+
+watch(
+  () => props.demoReview,
+  (next) => {
+    if (props.demo && next) simulateCachedReview()
+  },
+)
+
+onBeforeUnmount(() => {
+  if (demoTimer !== null) clearTimeout(demoTimer)
+})
 </script>
 
 <template>
@@ -80,18 +124,33 @@ async function runReview() {
         <p class="ai-eyebrow">LLM judge</p>
         <h2 id="ai-review-heading"><span class="section-index">02</span>Architecture assessment</h2>
         <p class="ai-subtitle">
-          On demand. Built only from the deterministic facts: cycles, coupling, hotspots, and lint
-          counts. No source text is sent.
+          <template v-if="props.demo">
+            Cached demo assessment. Built only from the deterministic facts; no live model call is
+            made in demo mode.
+          </template>
+          <template v-else>
+            On demand. Built only from the deterministic facts: cycles, coupling, hotspots, and lint
+            counts. No source text is sent.
+          </template>
         </p>
       </div>
       <button type="button" class="ai-button" :disabled="loading" @click="runReview">
-        {{ loading ? 'Assessing…' : review ? 'Re-run assessment' : 'Ask the model' }}
+        {{
+          loading
+            ? 'Assessing…'
+            : props.demo
+              ? 'Replay assessment'
+              : review
+                ? 'Re-run assessment'
+                : 'Ask the model'
+        }}
       </button>
     </header>
 
     <div v-if="loading" class="ai-loading" role="status">
       <span class="ai-spinner"></span>
-      Reviewing the evidence with deepseek-v4-flash-0731…
+      {{ props.demo ? 'Replaying the cached architecture assessment…' : 'Reviewing the evidence with deepseek-v4-flash-0731…' }}
+      <span v-if="props.demo" class="ai-demo-track" aria-hidden="true"><span></span></span>
     </div>
 
     <p v-else-if="errorMessage" class="ai-error" role="alert">{{ errorMessage }}</p>

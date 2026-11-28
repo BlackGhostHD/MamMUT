@@ -13,8 +13,8 @@ around that graph.
 - Commit activity, churn hotspots, and files that change together.
 - Semgrep code smells, parse health, and a deterministic **Fix first** ranking.
 - Deterministic architecture/layer/pattern insights plus an optional evidence-only LLM review.
-- Local report history, Markdown export, source links, graph file search, and a sticky
-  report rail.
+- Local report history, Markdown export, source links, graph file search, a sticky report rail,
+  and a cached Artemis demo with simulated analysis/AI progress.
 - Blueprint-only UI with a persisted high-contrast mode.
 
 ## Run

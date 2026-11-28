@@ -87,9 +87,11 @@ The clone keeps the default branch's commit history since `2024-01-01` with
 `--filter=blob:none --shallow-since=2024-01-01` (enough for the March 2025
 before/after split without fetching years of unused history). `history` includes total commit count, date range, recent
 commits, before/after `2025-03-01` period totals, per-file churn hotspots, and
-co-change pairs (files frequently changed in the same non-merge commit). Only
-current parsed files are included in hotspot and co-change results. Analysis
-uses `--name-only` so historical blob fetches are avoided.
+co-change pairs (two files that appeared in the same non-merge commit). The pair
+count is shared commits, not causality; the UI shows the smaller-history share
+where it can derive file commit totals. Only current parsed files are included
+in hotspot and co-change results. Analysis uses `--name-only` so historical blob
+fetches are avoided.
 
 ## AI cluster naming
 
