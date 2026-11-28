@@ -79,8 +79,8 @@ function handleThemeChange() {
   themeTick.value++
 }
 
-onMounted(() => window.addEventListener('mammut-theme', handleThemeChange))
-onBeforeUnmount(() => window.removeEventListener('mammut-theme', handleThemeChange))
+onMounted(() => window.addEventListener('mammut-appearance', handleThemeChange))
+onBeforeUnmount(() => window.removeEventListener('mammut-appearance', handleThemeChange))
 
 function formatNumber(value: number): string {
   return numberFormat.format(value)

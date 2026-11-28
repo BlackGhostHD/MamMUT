@@ -16,6 +16,17 @@ import (
 
 const giphyTrendingURL = "https://api.giphy.com/v1/gifs/trending"
 
+// This is the public key embedded in giphy.com's own web client. It keeps the
+// demo working without a private key; GIPHY_API_KEY overrides it.
+const giphyWebAPIKey = "Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g"
+
+var curatedGiphyGifs = []MemeGif{
+	{ID: "mTPjPA6SSXgTsnZ1Dh", Title: "My code isn't working…", URL: "https://media.giphy.com/media/mTPjPA6SSXgTsnZ1Dh/giphy.gif", Preview: "https://media.giphy.com/media/mTPjPA6SSXgTsnZ1Dh/200w.gif"},
+	{ID: "1m4ukmk9Lu90At2FGu", Title: "When the code finally works", URL: "https://media.giphy.com/media/1m4ukmk9Lu90At2FGu/giphy.gif", Preview: "https://media.giphy.com/media/1m4ukmk9Lu90At2FGu/200w.gif"},
+	{ID: "nEFaVNgFGGRQdWbmRq", Title: "In the matrix", URL: "https://media.giphy.com/media/nEFaVNgFGGRQdWbmRq/giphy.gif", Preview: "https://media.giphy.com/media/nEFaVNgFGGRQdWbmRq/200w.gif"},
+	{ID: "O7x8QN7gMcsAxX8v2z", Title: "DevOps", URL: "https://media.giphy.com/media/O7x8QN7gMcsAxX8v2z/giphy.gif", Preview: "https://media.giphy.com/media/O7x8QN7gMcsAxX8v2z/200w.gif"},
+}
+
 // MemeGif is one trending Giphy result.
 type MemeGif struct {
 	ID      string `json:"id"`
@@ -47,6 +58,15 @@ func newMemeCache() *memeCache {
 	return &memeCache{response: MemeResponse{GIFs: []MemeGif{}}}
 }
 
+func (m *memeCache) fallback(reason string) *memeOutput {
+	m.response = MemeResponse{
+		Available: true,
+		Error:     reason + "; using curated Giphy GIFs",
+		GIFs:      curatedGiphyGifs,
+	}
+	return &memeOutput{Body: m.response}
+}
+
 func (m *memeCache) get(ctx context.Context, _ *struct{}) (*memeOutput, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -58,22 +78,12 @@ func (m *memeCache) get(ctx context.Context, _ *struct{}) (*memeOutput, error) {
 
 	key := os.Getenv("GIPHY_API_KEY")
 	if key == "" {
-		m.response = MemeResponse{
-			Available: true,
-			Error:     "GIPHY_API_KEY is not configured; using curated Giphy GIFs",
-			GIFs: []MemeGif{
-				{ID: "mTPjPA6SSXgTsnZ1Dh", Title: "My code isn't working…", URL: "https://media.giphy.com/media/mTPjPA6SSXgTsnZ1Dh/giphy.gif", Preview: "https://media.giphy.com/media/mTPjPA6SSXgTsnZ1Dh/200w.gif"},
-				{ID: "1m4ukmk9Lu90At2FGu", Title: "When the code finally works", URL: "https://media.giphy.com/media/1m4ukmk9Lu90At2FGu/giphy.gif", Preview: "https://media.giphy.com/media/1m4ukmk9Lu90At2FGu/200w.gif"},
-				{ID: "nEFaVNgFGGRQdWbmRq", Title: "In the matrix", URL: "https://media.giphy.com/media/nEFaVNgFGGRQdWbmRq/giphy.gif", Preview: "https://media.giphy.com/media/nEFaVNgFGGRQdWbmRq/200w.gif"},
-				{ID: "O7x8QN7gMcsAxX8v2z", Title: "DevOps", URL: "https://media.giphy.com/media/O7x8QN7gMcsAxX8v2z/giphy.gif", Preview: "https://media.giphy.com/media/O7x8QN7gMcsAxX8v2z/200w.gif"},
-			},
-		}
-		return &memeOutput{Body: m.response}, nil
+		key = giphyWebAPIKey
 	}
 
 	query := url.Values{}
 	query.Set("api_key", key)
-	query.Set("limit", "12")
+	query.Set("limit", "10")
 	query.Set("rating", "pg-13")
 	query.Set("lang", "en")
 
@@ -81,23 +91,19 @@ func (m *memeCache) get(ctx context.Context, _ *struct{}) (*memeOutput, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, giphyTrendingURL+"?"+query.Encode(), nil)
 	if err != nil {
-		m.response = MemeResponse{Error: err.Error(), GIFs: []MemeGif{}}
-		return &memeOutput{Body: m.response}, nil
+		return m.fallback(err.Error()), nil
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		m.response = MemeResponse{Error: "Giphy request failed", GIFs: []MemeGif{}}
-		return &memeOutput{Body: m.response}, nil
+		return m.fallback("Giphy request failed"), nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		m.response = MemeResponse{Error: fmt.Sprintf("Giphy returned %s", resp.Status), GIFs: []MemeGif{}}
-		return &memeOutput{Body: m.response}, nil
+		return m.fallback(fmt.Sprintf("Giphy returned %s", resp.Status)), nil
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		m.response = MemeResponse{Error: err.Error(), GIFs: []MemeGif{}}
-		return &memeOutput{Body: m.response}, nil
+		return m.fallback("Giphy response could not be read"), nil
 	}
 
 	var payload struct {

@@ -9,22 +9,25 @@ import {
   type MemeGif,
 } from './api/client'
 import StatsView from './components/StatsView.vue'
+import { pastelAt } from './colors'
 
-type Theme = 'field' | 'te' | 'blueprint'
-const storedTheme =
-  typeof localStorage !== 'undefined' ? localStorage.getItem('mammut:theme') : null
-const theme = ref<Theme>(storedTheme === 'te' ? 'te' : storedTheme === 'blueprint' ? 'blueprint' : 'field')
-document.documentElement.dataset.theme = theme.value
+const storedContrast =
+  typeof localStorage !== 'undefined' ? localStorage.getItem('mammut:contrast') : null
+const prefersHighContrast =
+  typeof matchMedia !== 'undefined' && matchMedia('(prefers-contrast: more)').matches
+const highContrast = ref(storedContrast ? storedContrast === 'high' : prefersHighContrast)
+document.documentElement.dataset.theme = 'blueprint'
+document.documentElement.dataset.contrast = highContrast.value ? 'high' : 'normal'
 
-function setTheme(next: Theme) {
-  theme.value = next
-  document.documentElement.dataset.theme = next
+function setHighContrast(next: boolean) {
+  highContrast.value = next
+  document.documentElement.dataset.contrast = next ? 'high' : 'normal'
   try {
-    localStorage.setItem('mammut:theme', next)
+    localStorage.setItem('mammut:contrast', next ? 'high' : 'normal')
   } catch {
-    // Theme remains session-only.
+    // Preference remains session-only.
   }
-  window.dispatchEvent(new Event('mammut-theme'))
+  window.dispatchEvent(new Event('mammut-appearance'))
 }
 
 const repoUrl = ref('')
@@ -32,6 +35,20 @@ const loading = ref(false)
 const errorMessage = ref('')
 const result = ref<AnalyzeResult | null>(null)
 const job = ref<AnalyzeJob | null>(null)
+
+const railLanguages = computed(() => {
+  void highContrast.value
+  const analysis = result.value
+  if (!analysis) return []
+  const languages = analysis.languages.filter((language) => language.lines > 0).slice(0, 6)
+  const total = languages.reduce((sum, language) => sum + language.lines, 0)
+  return languages.map((language, index) => ({
+    name: language.name,
+    lines: language.lines,
+    share: total > 0 ? language.lines / total : 0,
+    color: pastelAt(index),
+  }))
+})
 
 type HistoryEntry = {
   id: string
@@ -59,6 +76,11 @@ const progressMemes = [
 ]
 const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
 const trendingGifs = ref<MemeGif[]>([])
+const sampleRepos = [
+  { label: 'huma', detail: 'Go · small', url: 'https://github.com/danielgtaylor/huma' },
+  { label: 'spring-petclinic', detail: 'Java · classic', url: 'https://github.com/spring-projects/spring-petclinic' },
+  { label: 'tokei', detail: 'Rust · 41 files', url: 'https://github.com/xampprocky/tokei' },
+] as const
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -343,6 +365,12 @@ async function analyze() {
   }
 }
 
+function useSample(url: string) {
+  if (loading.value) return
+  repoUrl.value = url
+  void analyze()
+}
+
 onMounted(loadTrendingMemes)
 
 onBeforeUnmount(() => {
@@ -354,22 +382,17 @@ onBeforeUnmount(() => {
 <template>
   <div class="page">
     <div class="design-bar">
-      <span class="design-label">MamMUT / design</span>
-      <div class="theme-switch" role="group" aria-label="Visual theme">
-        <button type="button" :class="{ active: theme === 'field' }" @click="setTheme('field')">
-          Field notes
-        </button>
-        <button type="button" :class="{ active: theme === 'te' }" @click="setTheme('te')">
-          TE-01
-        </button>
-        <button
-          type="button"
-          :class="{ active: theme === 'blueprint' }"
-          @click="setTheme('blueprint')"
-        >
-          Blueprint
-        </button>
-      </div>
+      <span class="design-label">MamMUT / blueprint</span>
+      <button
+        type="button"
+        class="contrast-switch"
+        role="switch"
+        :aria-checked="highContrast"
+        @click="setHighContrast(!highContrast)"
+      >
+        <span class="contrast-track" aria-hidden="true"><span class="contrast-thumb"></span></span>
+        High contrast
+      </button>
     </div>
     <header class="masthead">
       <p class="eyebrow">MamMUT</p>
@@ -425,10 +448,10 @@ onBeforeUnmount(() => {
         </li>
       </ol>
       <div v-if="currentGif()" class="progress-gif">
-        <img :src="currentGif()?.preview" :alt="currentGif()?.title || 'progress meme'" />
+        <img :src="currentGif()?.preview" alt="Animated progress meme" />
       </div>
       <p class="progress-meme" aria-live="polite">
-        {{ currentGif()?.title || progressMemes[memeIndex] }}
+        {{ progressMemes[memeIndex] }}
       </p>
       <div class="progress-track" :class="{ indeterminate: progressPercent === null }">
         <div
@@ -446,6 +469,37 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <aside v-if="result" id="blueprint-rail" class="blueprint-rail" aria-label="Report summary">
+      <section class="rail-card">
+        <p class="rail-kicker">Report snapshot</p>
+        <p class="rail-repo">{{ result.repo_url }}</p>
+        <dl class="rail-facts">
+          <div><dt>Commit</dt><dd><code>{{ shortCommit(result.commit) }}</code></dd></div>
+          <div><dt>Parsed</dt><dd>{{ numberFormat.format(result.files_parsed) }} files</dd></div>
+          <div><dt>Commits</dt><dd>{{ numberFormat.format(result.history.total_commits) }}</dd></div>
+          <div><dt>Smells</dt><dd>{{ numberFormat.format(result.lint.total) }}</dd></div>
+        </dl>
+      </section>
+
+      <section v-if="railLanguages.length > 0" class="rail-card">
+        <p class="rail-kicker">Language mix</p>
+        <div class="rail-language-stack" aria-hidden="true">
+          <span
+            v-for="language in railLanguages"
+            :key="language.name"
+            :style="{ width: `${language.share * 100}%`, backgroundColor: language.color }"
+          ></span>
+        </div>
+        <ul class="rail-languages">
+          <li v-for="language in railLanguages" :key="language.name">
+            <i :style="{ backgroundColor: language.color }"></i>
+            <span>{{ language.name }}</span>
+            <em>{{ Math.round(language.share * 100) }}%</em>
+          </li>
+        </ul>
+      </section>
+    </aside>
+
     <section v-if="history.length > 0" class="history">
       <div class="history-heading">
         <h2>Recent analyses</h2>
@@ -460,6 +514,57 @@ onBeforeUnmount(() => {
         </li>
       </ul>
     </section>
+
+    <section v-if="!result && !loading" class="welcome-panel" aria-label="What MamMUT reports">
+      <div class="welcome-heading">
+        <p class="rail-kicker">Start here</p>
+        <h2>One repository. Four kinds of evidence.</h2>
+        <p>
+          Paste a public git URL and MamMUT builds the map instead of guessing from filenames.
+          The report stays deterministic; the model is only asked to judge supplied facts.
+        </p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-index">01</span>
+          <h3>Dependency map</h3>
+          <p>Import edges, Louvain communities, coupling, and strongly connected cycles.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-index">02</span>
+          <h3>History pressure</h3>
+          <p>Commit activity, churn hotspots, and files that consistently change together.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-index">03</span>
+          <h3>Code smells</h3>
+          <p>Semgrep findings ranked beside hotspots and parse health, with file evidence.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-index">04</span>
+          <h3>Evidence-only review</h3>
+          <p>A short architecture verdict from the deterministic facts, never the source text.</p>
+        </article>
+      </div>
+
+      <div class="sample-block">
+        <p class="rail-kicker">Try a known repository</p>
+        <div class="sample-buttons">
+          <button
+            v-for="sample in sampleRepos"
+            :key="sample.url"
+            type="button"
+            class="sample-button"
+            @click="useSample(sample.url)"
+          >
+            <span>{{ sample.label }}</span>
+            <em>{{ sample.detail }}</em>
+          </button>
+        </div>
+      </div>
+    </section>
+
 
     <p v-if="errorMessage" class="status error" role="alert">
       {{ errorMessage }}

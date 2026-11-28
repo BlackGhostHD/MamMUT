@@ -1,6 +1,8 @@
 # MamMUT frontend
 
-Vue 3 + TypeScript + Vite UI for the repository analyzer. Submit a public git
+Vue 3 + TypeScript + Vite UI for the repository analyzer. The interface uses the
+blueprint-only layout with a sticky report rail, a graph file search, and a
+persisted high-contrast switch (also honoring `prefers-contrast: more`). Submit a public git
 repository URL and the backend clones it, parses supported files with
 tree-sitter, and returns per-language and per-file statistics plus a file-level
 dependency graph.

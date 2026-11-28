@@ -13,6 +13,16 @@ const container = ref<HTMLDivElement | null>(null)
 const selected = ref<GraphNode | null>(null)
 const focusedCommunityId = ref<number | null>(null)
 const selectedLanguages = ref<string[]>([])
+const query = ref('')
+const themeTick = ref(0)
+const searchMatches = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  if (!needle) return []
+  return displayGraph.value.nodes.filter(
+    (node) =>
+      node.path.toLowerCase().includes(needle) || node.label.toLowerCase().includes(needle),
+  )
+})
 const numberFormat = new Intl.NumberFormat()
 let cy: Core | null = null
 let resizeObserver: ResizeObserver | null = null
@@ -284,6 +294,7 @@ function applyCommunityFocus(id: number) {
 }
 
 function focusCommunity(community: Community) {
+  query.value = ''
   const next = focusedCommunityId.value === community.id ? null : community.id
   focusedCommunityId.value = next
   if (!cy) return
@@ -295,11 +306,60 @@ function focusCommunity(community: Community) {
   cy.animate({ center: { eles: cy.elements('.community-focus') } }, { duration: 320 })
 }
 
+function applySearchHighlight() {
+  if (!cy) return
+  cy.elements().removeClass('search-hit faded').unselect()
+  const needle = query.value.trim()
+  if (!needle) return
+  const ids = new Set(searchMatches.value.map((node) => node.id))
+  const nodes = cy.nodes().filter((node) => ids.has(node.id()))
+  if (nodes.empty()) return
+  const hits = nodes.union(nodes.edgesWith(nodes))
+  hits.addClass('search-hit')
+  cy.elements().difference(hits).addClass('faded')
+}
+
+function focusSearchResult(match: GraphNode) {
+  if (!cy) return
+  const node = cy.getElementById(match.id)
+  if (node.empty()) return
+  selected.value = match
+  cy.elements().unselect()
+  node.select()
+  cy.animate(
+    { center: { eles: node }, zoom: Math.max(cy.zoom(), 0.9) },
+    { duration: 250 },
+  )
+}
+
+function focusSearchMatch() {
+  if (searchMatches.value.length > 0) focusSearchResult(searchMatches.value[0])
+}
+
+watch(
+  query,
+  () => {
+    if (!query.value.trim()) {
+      if (focusedCommunityId.value !== null) {
+        applyCommunityFocus(focusedCommunityId.value)
+      } else {
+        cy?.elements().removeClass('search-hit faded')
+      }
+      return
+    }
+    focusedCommunityId.value = null
+    selected.value = null
+    applySearchHighlight()
+  },
+  { flush: 'sync' },
+)
+
 function fitGraph() {
   cy?.fit(undefined, 40)
 }
 
 function focusNode(path: string) {
+  query.value = ''
   pendingFocusPath = path
   if (!cy) return
   if (!displayGraph.value.nodes.some((node) => node.id === path)) {
@@ -368,13 +428,13 @@ async function renderGraph() {
   if (!container.value) return
   const graph = displayGraph.value
   const positions = communityLayout(graph)
-  const blueprint = document.documentElement.dataset.theme === 'blueprint'
-  const nodeBorder = blueprint ? '#061626' : '#f8f4ec'
-  const nodeLabel = blueprint ? '#d9f4ff' : '#3b3f42'
-  const labelBackground = blueprint ? '#061626' : '#f8f4ec'
-  const selectedBorder = blueprint ? '#5ee7ff' : '#2f3437'
-  const edgeColor = blueprint ? '#4782a5' : '#8d948f'
-  const edgeOpacity = blueprint ? 0.78 : 0.62
+  const highContrast = document.documentElement.dataset.contrast === 'high'
+  const nodeBorder = highContrast ? '#ffffff' : '#061626'
+  const nodeLabel = highContrast ? '#ffffff' : '#d9f4ff'
+  const labelBackground = highContrast ? '#000000' : '#061626'
+  const selectedBorder = highContrast ? '#00ffff' : '#5ee7ff'
+  const edgeColor = highContrast ? '#c4f6ff' : '#4782a5'
+  const edgeOpacity = highContrast ? 0.95 : 0.78
 
   const elements = [
     ...graph.nodes.map((node) => ({
@@ -476,20 +536,23 @@ async function renderGraph() {
     },
   })
 
-  cy.one('layoutstop', () => {
-    lastEdgeZoom = -1
-    updateEdgeWidths(true)
-    if (pendingFocusPath) {
-      const path = pendingFocusPath
-      pendingFocusPath = null
-      focusNode(path)
-    } else if (focusedCommunityId.value !== null) {
-      applyCommunityFocus(focusedCommunityId.value)
-    }
-  })
+  // Preset layout runs synchronously during construction, so restore focus
+  // immediately instead of waiting for a layoutstop that already fired.
+  lastEdgeZoom = -1
+  updateEdgeWidths(true)
+  if (pendingFocusPath) {
+    const path = pendingFocusPath
+    pendingFocusPath = null
+    focusNode(path)
+  } else if (focusedCommunityId.value !== null) {
+    applyCommunityFocus(focusedCommunityId.value)
+  } else if (query.value.trim()) {
+    applySearchHighlight()
+  }
 
   cy.on('tap', 'node', (event) => {
     const node = displayGraph.value.nodes.find((entry) => entry.id === event.target.id())
+    query.value = ''
     clearCommunityHighlight()
     selected.value = node ?? null
     cy?.elements().removeClass('faded')
@@ -498,6 +561,7 @@ async function renderGraph() {
   })
   cy.on('tap', (event) => {
     if (event.target === cy) {
+      query.value = ''
       clearCommunityHighlight()
       selected.value = null
       cy?.elements().removeClass('faded')
@@ -505,26 +569,30 @@ async function renderGraph() {
     }
   })
   cy.on('zoom', scheduleEdgeWidths)
-  lastEdgeZoom = -1
-  updateEdgeWidths(true)
 
   resizeObserver = new ResizeObserver(() => cy?.resize())
   resizeObserver.observe(container.value)
 }
 
+function communitySwatchColor(id: number): string {
+  void themeTick.value
+  return communityColor(id)
+}
+
 function handleThemeChange() {
+  themeTick.value++
   renderGraph()
 }
 
 onMounted(() => {
-  window.addEventListener('mammut-theme', handleThemeChange)
+  window.addEventListener('mammut-appearance', handleThemeChange)
   renderGraph()
 })
 watch(() => props.graph, resetLanguageFilter)
 watch(() => props.focusPath, (path) => { if (path) focusNode(path) })
 watch(displayGraph, renderGraph, { flush: 'post' })
 onBeforeUnmount(() => {
-  window.removeEventListener('mammut-theme', handleThemeChange)
+  window.removeEventListener('mammut-appearance', handleThemeChange)
   destroyGraph()
 })
 </script>
@@ -545,6 +613,37 @@ onBeforeUnmount(() => {
         Fit graph
       </button>
     </div>
+
+    <div v-if="displayGraph.nodes.length > 0" class="graph-search" role="search">
+      <label for="graph-file-search">Find a file</label>
+      <input
+        id="graph-file-search"
+        v-model="query"
+        type="search"
+        placeholder="Search path or filename…"
+        autocomplete="off"
+        spellcheck="false"
+        @keydown.enter.prevent="focusSearchMatch"
+        @keydown.esc.prevent="query = ''"
+      />
+      <span v-if="query" class="graph-search-count" aria-live="polite">
+        {{ searchMatches.length }} {{ searchMatches.length === 1 ? 'match' : 'matches' }}
+      </span>
+      <button v-if="query" type="button" class="graph-search-clear" @click="query = ''">
+        Clear
+      </button>
+    </div>
+    <ul v-if="query && searchMatches.length > 0" class="graph-search-results">
+      <li v-for="match in searchMatches.slice(0, 6)" :key="match.id">
+        <button type="button" @click="focusSearchResult(match)">
+          <code>{{ match.path }}</code>
+          <span>{{ match.language }}</span>
+        </button>
+      </li>
+      <li v-if="searchMatches.length > 6" class="graph-search-more">
+        +{{ searchMatches.length - 6 }} more — refine the search
+      </li>
+    </ul>
 
     <div v-if="languages.length > 0" class="graph-filter" role="group" aria-label="Filter graph by language">
       <span class="filter-label">Languages</span>
@@ -575,13 +674,16 @@ onBeforeUnmount(() => {
         {{ graph.total_nodes === 0
           ? 'No parsed files to graph.'
           : 'No import relationships were resolved for the parsed files.' }}
-      </template>
+      
+</template>
       <template v-else-if="selectedLanguages.length === 0">
         Select at least one language to show the graph.
-      </template>
+      
+</template>
       <template v-else>
         No import relationships were resolved between the selected languages.
-      </template>
+      
+</template>
     </div>
     <template v-else>
       <div class="graph-shell">
@@ -665,7 +767,7 @@ onBeforeUnmount(() => {
                 <td>
                   <span
                     class="swatch"
-                    :style="{ backgroundColor: communityColor(community.id) }"
+                    :style="{ backgroundColor: communitySwatchColor(community.id) }"
                   ></span>
                   <span>{{ community.label }}</span>
                   <span v-if="community.naming_source === 'ai'" class="ai-badge">AI</span>
@@ -717,6 +819,32 @@ onBeforeUnmount(() => {
           capped for responsiveness; the stats tables are complete.
         </p>
       </div>
-    </template>
+    
+</template>
   </section>
+
+
+
+  <Teleport to="#blueprint-rail">
+    <section v-if="displayGraph.communities.length > 0" class="rail-card rail-legend">
+      <div class="rail-legend-heading">
+        <p class="rail-kicker">Community legend</p>
+        <span>click to isolate</span>
+      </div>
+      <div class="rail-legend-list">
+        <button
+          v-for="community in displayGraph.communities"
+          :key="community.id"
+          type="button"
+          class="rail-legend-row"
+          :class="{ active: focusedCommunityId === community.id }"
+          @click="focusCommunity(community)"
+        >
+          <span class="swatch" :style="{ backgroundColor: communitySwatchColor(community.id) }"></span>
+          <span class="rail-legend-label">{{ community.label }}</span>
+          <span class="rail-legend-meta">{{ community.size }} · {{ formatPercent(community.cohesion) }}</span>
+        </button>
+      </div>
+    </section>
+  </Teleport>
 </template>

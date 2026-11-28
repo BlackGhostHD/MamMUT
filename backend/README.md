@@ -101,9 +101,10 @@ action on a completed report.
 
 ## Progress memes
 
-`GET /api/memes` returns trending Giphy GIFs when `GIPHY_API_KEY` is set. Without
-a key the endpoint returns a curated Giphy coding GIF pack, so the UI still shows
-animated memes; text memes are always available as the progress caption.
+`GET /api/memes` returns the first ten trending Giphy GIFs. `GIPHY_API_KEY`
+overrides the public key used by Giphy's own web client; network failures fall
+back to a curated Giphy coding pack. The original text memes are always the
+progress caption.
 
 ## Semgrep code smells
 
