@@ -42,6 +42,7 @@ func New() (http.Handler, huma.API) {
 
 	api := humago.New(mux, config)
 	jobs := newJobManager()
+	memes := newMemeCache()
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "analyze-repository",
@@ -92,6 +93,8 @@ func New() (http.Handler, huma.API) {
 		Tags:         []string{"analysis"},
 		MaxBodyBytes: 256 * 1024,
 	}, reviewAnalysis)
+
+	registerMemes(api, memes)
 
 	return mux, api
 }

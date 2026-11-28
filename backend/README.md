@@ -72,8 +72,9 @@ Bash, from the official `tree-sitter/tree-sitter-*` grammar modules.
 
 ## History and hotspots
 
-The clone keeps the default branch's full commit history with
-`--filter=blob:none`. `history` includes total commit count, date range, recent
+The clone keeps the default branch's commit history since `2024-01-01` with
+`--filter=blob:none --shallow-since=2024-01-01` (enough for the March 2025
+before/after split without fetching years of unused history). `history` includes total commit count, date range, recent
 commits, before/after `2025-03-01` period totals, per-file churn hotspots, and
 co-change pairs (files frequently changed in the same non-merge commit). Only
 current parsed files are included in hotspot and co-change results. Analysis
@@ -90,6 +91,20 @@ one bounded call per analysis (25s, 900 output tokens). Failure is non-fatal and
 falls back to directory-derived names. `graph.naming_source` and each
 community's `naming_source` report `ai` vs `heuristic`.
 
+## AI architecture review
+
+`POST /api/analyze/review` accepts a deterministic fact pack (cycles, rank
+signals, hotspots, communities, lint counts) and returns a short assessment with
+evidence-backed risks. The prompt explicitly forbids claims outside those facts;
+source text is never sent. The UI exposes this as an on-demand **Ask the model**
+action on a completed report.
+
+## Progress memes
+
+`GET /api/memes` returns trending Giphy GIFs when `GIPHY_API_KEY` is set. Without
+a key the endpoint returns a curated Giphy coding GIF pack, so the UI still shows
+animated memes; text memes are always available as the progress caption.
+
 ## Semgrep code smells
 
 After parsing, the backend runs the bundled rules in
@@ -103,9 +118,9 @@ the response; `lint.total` and `lint.rules` retain full counts. The job exposes 
 
 - HTTPS/HTTP URLs only; the host is resolved and private, loopback, link-local,
   and carrier-grade-NAT addresses are rejected.
-- Partial clone with full commit history (`--filter=blob:none`), 5 minute clone
-  timeout, prompts and LFS downloads disabled. The temporary clone is always
-  removed.
+- Partial clone with history since `2024-01-01`
+  (`--filter=blob:none --shallow-since=2024-01-01`), 5 minute clone timeout,
+  prompts and LFS downloads disabled. The temporary clone is always removed.
 - No file-count or file-size caps: every supported file is parsed. The per-file
   response is capped at the 200 largest files, and the rendered graph at 300
   connected files / 2,000 edges, to keep the UI responsive.

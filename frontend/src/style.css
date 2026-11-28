@@ -922,6 +922,28 @@ h1 {
   gap: 7px;
 }
 
+.community-row {
+  cursor: pointer;
+}
+
+.community-row:hover td,
+.community-row:focus-visible td {
+  background: var(--surface-raised);
+}
+
+.community-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.community-row.community-focused td {
+  background: var(--accent-soft);
+}
+
+.community-row.community-focused td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .cohesion-cell {
   white-space: nowrap;
 }
@@ -1454,4 +1476,1047 @@ table {
     height: 52vh;
     min-height: 340px;
   }
+}
+
+/* Design switch */
+.design-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.theme-switch {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.theme-switch button {
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.theme-switch button.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/* Teenage Engineering-inspired theme */
+html[data-theme='te'] {
+  --bg: #f7f3ea;
+  --surface: #fffdf7;
+  --surface-raised: #f0eadc;
+  --border: #111111;
+  --fg: #111111;
+  --muted: #5c5c53;
+  --accent: #ff4d00;
+  --accent-soft: #ffe0d3;
+  --error: #d92b2b;
+  --warning: #a96b00;
+  --success: #007a50;
+  --sage: #b8e986;
+  --clay: #ff5c35;
+  --butter: #ffc400;
+  --sky: #4d9dff;
+  --lilac: #b18cff;
+  --ink: #111111;
+}
+
+html[data-theme='te'] body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+html[data-theme='te'] .design-bar {
+  border-bottom: 2px solid var(--ink);
+}
+
+html[data-theme='te'] .theme-switch {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+html[data-theme='te'] .theme-switch button.active {
+  background: var(--butter);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .masthead {
+  padding-left: 0;
+  border-left: 0;
+}
+
+html[data-theme='te'] .eyebrow {
+  display: inline-block;
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--butter);
+}
+
+html[data-theme='te'] h1 {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .lede {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+html[data-theme='te'] .repo-form,
+html[data-theme='te'] .dossier-cover,
+html[data-theme='te'] .table-block,
+html[data-theme='te'] .graph-block,
+html[data-theme='te'] .quality-report,
+html[data-theme='te'] .ai-review,
+html[data-theme='te'] .history,
+html[data-theme='te'] .progress-card {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 8px 8px 0 var(--butter);
+}
+
+html[data-theme='te'] .dossier-cover {
+  box-shadow: 9px 9px 0 var(--sage);
+}
+
+html[data-theme='te'] .graph-block {
+  box-shadow: 9px 9px 0 var(--sky);
+}
+
+html[data-theme='te'] .quality-report {
+  box-shadow: 8px 8px 0 var(--clay);
+}
+
+html[data-theme='te'] .ai-review {
+  box-shadow: 8px 8px 0 var(--lilac);
+}
+
+html[data-theme='te'] .history {
+  box-shadow: 8px 8px 0 #27b3a3;
+}
+
+html[data-theme='te'] .progress-card {
+  box-shadow: 8px 8px 0 var(--butter);
+}
+
+html[data-theme='te'] .input-row input {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: #ffffff;
+}
+
+html[data-theme='te'] .input-row button {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--butter);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+html[data-theme='te'] .input-row button:hover:not(:disabled) {
+  background: var(--clay);
+  transform: translate(1px, 1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+html[data-theme='te'] .table-heading,
+html[data-theme='te'] .coupling-heading {
+  border-color: var(--ink);
+}
+
+html[data-theme='te'] .table-heading {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+html[data-theme='te'] .table-heading h2 {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .table-heading span,
+html[data-theme='te'] .graph-heading span {
+  color: #d8d4ca;
+}
+
+html[data-theme='te'] .section-index {
+  display: inline-block;
+  padding: 2px 5px;
+  background: var(--butter);
+  color: var(--ink);
+  vertical-align: 3px;
+}
+
+html[data-theme='te'] .graph-heading,
+html[data-theme='te'] .quality-heading,
+html[data-theme='te'] .ai-heading {
+  border-bottom: 3px solid var(--ink);
+  background: var(--sky);
+}
+
+html[data-theme='te'] .coupling-heading h3,
+html[data-theme='te'] .history-list-block h3 {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .graph-heading h2,
+html[data-theme='te'] .quality-heading h2,
+html[data-theme='te'] .ai-heading h2 {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .design-bar,
+html[data-theme='te'] .dossier-topline,
+html[data-theme='te'] .dossier-note,
+html[data-theme='te'] .language-strip-labels {
+  letter-spacing: 0.1em;
+}
+
+html[data-theme='te'] .dossier-repo {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .language-strip {
+  height: 20px;
+  border: 2px solid var(--ink);
+}
+
+html[data-theme='te'] .stat-grid .stat-card {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 1) { background: #ffd84d; }
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 2) { background: #9bd8ff; }
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 3) { background: #ffb2a0; }
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 4) { background: #b8e986; }
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 5) { background: #d9c2ff; }
+html[data-theme='te'] .stat-grid .stat-card:nth-child(6n + 6) { background: #ffc2e2; }
+
+html[data-theme='te'] .stat-card strong {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 800;
+}
+
+html[data-theme='te'] .ghost-button {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .ghost-button:hover:not(:disabled) {
+  background: var(--butter);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .filter-chip {
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  color: var(--ink);
+}
+
+html[data-theme='te'] .filter-chip.active {
+  background: var(--butter);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .graph-canvas {
+  background-color: #fffdf7;
+  background-image: radial-gradient(circle, #cfc8ba 1px, transparent 1px);
+}
+
+html[data-theme='te'] .node-card {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+html[data-theme='te'] .progress-fill {
+  background: var(--clay);
+}
+
+html[data-theme='te'] .progress-track {
+  background: #e5ddcf;
+}
+
+html[data-theme='te'] .step-check {
+  background: var(--sage);
+}
+
+html[data-theme='te'] .step-spinner {
+  border-top-color: var(--clay);
+}
+
+html[data-theme='te'] .progress-meme {
+  border: 2px solid var(--ink);
+  background: var(--clay);
+  color: #fffdf7;
+  transform: none;
+}
+
+html[data-theme='te'] .period-card {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+html[data-theme='te'] .period-card:nth-child(1) { background: #b8e986; }
+html[data-theme='te'] .period-card:nth-child(2) { background: #9bd8ff; }
+
+html[data-theme='te'] .activity-bar {
+  background: #cfc8ba;
+}
+
+html[data-theme='te'] .activity-bar.recent {
+  background: var(--clay);
+}
+
+html[data-theme='te'] .hotspot-track,
+html[data-theme='te'] .rule-bar-track,
+html[data-theme='te'] .cohesion-bar {
+  background: #e5ddcf;
+}
+
+html[data-theme='te'] .hotspot-track span {
+  background: var(--sky);
+}
+
+html[data-theme='te'] .rule-bar-track span {
+  background: var(--clay);
+}
+
+html[data-theme='te'] .cohesion-bar > span {
+  background: var(--sage);
+}
+
+html[data-theme='te'] .trend.emerging {
+  background: var(--butter);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .trend.cooling {
+  background: var(--sage);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .trend.steady {
+  background: #e5ddcf;
+  color: var(--ink);
+}
+
+html[data-theme='te'] .severity.error { color: var(--error); }
+html[data-theme='te'] .severity.warning { color: var(--warning); }
+
+html[data-theme='te'] .community-table th {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+html[data-theme='te'] .cochange-graph text {
+  fill: var(--ink);
+}
+
+html[data-theme='te'] .cochange-node circle {
+  stroke: var(--ink);
+}
+
+html[data-theme='te'] .ai-button,
+html[data-theme='te'] .export-button {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--butter);
+  color: var(--ink);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+html[data-theme='te'] .ai-button:hover:not(:disabled) {
+  background: var(--clay);
+  color: var(--ink);
+}
+
+html[data-theme='te'] .ai-risk {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+html[data-theme='te'] .risk-bar {
+  background: var(--clay);
+}
+
+html[data-theme='te'] .ai-save,
+html[data-theme='te'] .path-chip {
+  border-radius: 0;
+}
+
+.progress-gif {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.progress-gif img {
+  width: 110px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+html[data-theme='te'] .progress-gif {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+}
+
+html[data-theme='te'] .progress-gif img {
+  border: 2px solid var(--ink);
+}
+
+/* Blueprint theme */
+html[data-theme='blueprint'] {
+  color-scheme: dark;
+  --bg: #061626;
+  --surface: #0a1f33;
+  --surface-raised: #0e2941;
+  --border: #214b68;
+  --fg: #e3f6ff;
+  --muted: #87b3c9;
+  --accent: #5ee7ff;
+  --accent-soft: #0c354b;
+  --error: #ff8e8e;
+  --warning: #ffcb6b;
+  --success: #7cf2b0;
+  --sage: #7cf2b0;
+  --clay: #ff9f7a;
+  --butter: #ffd166;
+  --sky: #5ee7ff;
+  --lilac: #b3a1ff;
+  --ink: #dff6ff;
+}
+
+html[data-theme='blueprint'] body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(94, 231, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 231, 255, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+html[data-theme='blueprint'] .design-bar {
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-theme='blueprint'] .theme-switch {
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
+
+html[data-theme='blueprint'] .theme-switch button.active {
+  background: var(--accent);
+  color: #04121f;
+}
+
+html[data-theme='blueprint'] .masthead {
+  border-left: 2px solid var(--accent);
+}
+
+html[data-theme='blueprint'] .eyebrow {
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] h1 {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.055em;
+}
+
+html[data-theme='blueprint'] .lede {
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .repo-form,
+html[data-theme='blueprint'] .dossier-cover,
+html[data-theme='blueprint'] .table-block,
+html[data-theme='blueprint'] .graph-block,
+html[data-theme='blueprint'] .quality-report,
+html[data-theme='blueprint'] .ai-review,
+html[data-theme='blueprint'] .history,
+html[data-theme='blueprint'] .progress-card {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 7px 7px 0 rgba(4, 18, 31, 0.9), 0 0 0 1px rgba(94, 231, 255, 0.08);
+}
+
+html[data-theme='blueprint'] .repo-form {
+  box-shadow: 7px 7px 0 rgba(94, 231, 255, 0.18);
+}
+
+html[data-theme='blueprint'] .dossier-cover {
+  box-shadow: 8px 8px 0 rgba(124, 242, 176, 0.18);
+}
+
+html[data-theme='blueprint'] .graph-block {
+  box-shadow: 8px 8px 0 rgba(94, 231, 255, 0.14);
+}
+
+html[data-theme='blueprint'] .quality-report {
+  box-shadow: 8px 8px 0 rgba(255, 159, 122, 0.16);
+}
+
+html[data-theme='blueprint'] .ai-review {
+  box-shadow: 8px 8px 0 rgba(179, 161, 255, 0.16);
+}
+
+html[data-theme='blueprint'] .history {
+  box-shadow: 8px 8px 0 rgba(124, 242, 176, 0.12);
+}
+
+html[data-theme='blueprint'] .input-row input {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #04121f;
+  color: var(--fg);
+}
+
+html[data-theme='blueprint'] .input-row button {
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent);
+  color: #04121f;
+  box-shadow: 4px 4px 0 rgba(94, 231, 255, 0.2);
+}
+
+html[data-theme='blueprint'] .input-row button:hover:not(:disabled) {
+  background: #a1f4ff;
+  box-shadow: 3px 3px 0 rgba(94, 231, 255, 0.2);
+}
+
+html[data-theme='blueprint'] .table-heading {
+  background: #0d2a42;
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-theme='blueprint'] .table-heading h2,
+html[data-theme='blueprint'] .graph-heading h2,
+html[data-theme='blueprint'] .quality-heading h2,
+html[data-theme='blueprint'] .ai-heading h2 {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+html[data-theme='blueprint'] .section-index {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .graph-heading,
+html[data-theme='blueprint'] .quality-heading,
+html[data-theme='blueprint'] .ai-heading {
+  background: #0d2a42;
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-theme='blueprint'] .graph-heading p,
+html[data-theme='blueprint'] .quality-meta,
+html[data-theme='blueprint'] .ai-subtitle {
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .dossier-topline,
+html[data-theme='blueprint'] .dossier-note,
+html[data-theme='blueprint'] .language-strip-labels {
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .dossier-repo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+
+html[data-theme='blueprint'] .dossier-label {
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .dossier-cover::after {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .language-strip {
+  border: 1px solid var(--accent);
+  background: #04121f;
+}
+
+html[data-theme='blueprint'] .stat-grid .stat-card {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #0c253b;
+}
+
+html[data-theme='blueprint'] .stat-grid .stat-card:nth-child(6n + 1) { border-left: 3px solid var(--accent); }
+html[data-theme='blueprint'] .stat-grid .stat-card:nth-child(6n + 2) { border-left: 3px solid var(--sage); }
+html[data-theme='blueprint'] .stat-grid .stat-card:nth-child(6n + 3) { border-left: 3px solid var(--butter); }
+html[data-theme='blueprint'] .stat-grid .stat-card:nth-child(6n + 4) { border-left: 3px solid var(--clay); }
+html[data-theme='blueprint'] .stat-grid .stat-card:nth-child(6n + 5) { border-left: 3px solid var(--lilac); }
+
+html[data-theme='blueprint'] .stat-card strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+}
+
+html[data-theme='blueprint'] .stat-label {
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .ghost-button {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+}
+
+html[data-theme='blueprint'] .ghost-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .filter-chip {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .filter-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .graph-canvas {
+  background-color: #04121f;
+  background-image: radial-gradient(circle, #163a52 1px, transparent 1px);
+}
+
+html[data-theme='blueprint'] .node-card {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #071b2b;
+  box-shadow: 4px 4px 0 rgba(94, 231, 255, 0.12);
+}
+
+html[data-theme='blueprint'] .progress-track {
+  background: #0f2a3f;
+}
+
+html[data-theme='blueprint'] .progress-fill {
+  background: var(--accent);
+}
+
+html[data-theme='blueprint'] .step-check {
+  background: var(--sage);
+  color: #04121f;
+}
+
+html[data-theme='blueprint'] .step-spinner {
+  border-top-color: var(--accent);
+}
+
+html[data-theme='blueprint'] .progress-meme {
+  border: 1px solid var(--accent);
+  background: #0c354b;
+  color: var(--accent);
+  transform: none;
+}
+
+html[data-theme='blueprint'] .period-card {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #0c253b;
+}
+
+html[data-theme='blueprint'] .period-stats strong {
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .activity-bar {
+  background: #173b55;
+}
+
+html[data-theme='blueprint'] .activity-bar.recent {
+  background: var(--accent);
+}
+
+html[data-theme='blueprint'] .hotspot-track,
+html[data-theme='blueprint'] .rule-bar-track,
+html[data-theme='blueprint'] .cohesion-bar {
+  background: #0f2a3f;
+}
+
+html[data-theme='blueprint'] .hotspot-track span {
+  background: var(--accent);
+}
+
+html[data-theme='blueprint'] .rule-bar-track span {
+  background: var(--butter);
+}
+
+html[data-theme='blueprint'] .cohesion-bar > span {
+  background: var(--sage);
+}
+
+html[data-theme='blueprint'] .cochange-graph text {
+  fill: var(--muted);
+}
+
+html[data-theme='blueprint'] .cochange-node circle {
+  stroke: #04121f;
+}
+
+html[data-theme='blueprint'] .trend.emerging {
+  background: rgba(255, 209, 102, 0.16);
+  color: var(--butter);
+}
+
+html[data-theme='blueprint'] .trend.cooling {
+  background: rgba(124, 242, 176, 0.14);
+  color: var(--sage);
+}
+
+html[data-theme='blueprint'] .trend.steady {
+  background: #0f2a3f;
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .community-table th {
+  background: #0d2a42;
+  color: var(--muted);
+}
+
+html[data-theme='blueprint'] .ai-button,
+html[data-theme='blueprint'] .export-button {
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+}
+
+html[data-theme='blueprint'] .ai-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: #04121f;
+}
+
+html[data-theme='blueprint'] .ai-risk {
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: #0c253b;
+}
+
+html[data-theme='blueprint'] .risk-bar {
+  background: var(--accent);
+}
+
+html[data-theme='blueprint'] .path-chip {
+  border-radius: 0;
+}
+
+html[data-theme='blueprint'] .progress-gif {
+  border-color: var(--border);
+  background: #0c253b;
+}
+
+html[data-theme='blueprint'] .progress-gif img {
+  border-color: var(--border);
+}
+
+/* Blueprint layout: narrow control rail + wide report */
+html[data-theme='blueprint'] .page {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  column-gap: 30px;
+  align-items: start;
+  width: min(1480px, calc(100% - 32px));
+  padding-top: 24px;
+}
+
+html[data-theme='blueprint'] .design-bar {
+  grid-column: 1 / -1;
+  margin-bottom: 18px;
+}
+
+html[data-theme='blueprint'] .masthead {
+  grid-column: 1;
+  margin: 0 0 20px;
+  padding-left: 16px;
+  border-left: 3px solid var(--accent);
+}
+
+html[data-theme='blueprint'] h1 {
+  font-size: clamp(38px, 4.2vw, 60px);
+  line-height: 0.94;
+}
+
+html[data-theme='blueprint'] .lede {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+html[data-theme='blueprint'] .repo-form {
+  grid-column: 1;
+  margin: 0 0 20px;
+  padding: 18px;
+  box-shadow: 6px 6px 0 rgba(94, 231, 255, 0.16);
+}
+
+html[data-theme='blueprint'] .input-row {
+  flex-direction: column;
+}
+
+html[data-theme='blueprint'] .input-row button {
+  width: 100%;
+}
+
+html[data-theme='blueprint'] .history {
+  grid-column: 1;
+  margin: 0 0 18px;
+}
+
+html[data-theme='blueprint'] .progress-card {
+  grid-column: 1;
+  margin: 0 0 18px;
+}
+
+html[data-theme='blueprint'] .status.error {
+  grid-column: 1;
+}
+
+html[data-theme='blueprint'] .results {
+  grid-column: 2;
+  grid-row: 2 / span 30;
+  margin-top: 0;
+}
+
+html[data-theme='blueprint'] .results > .dossier-cover {
+  margin-top: 0;
+}
+
+html[data-theme='blueprint'] .dossier-cover .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+html[data-theme='blueprint'] .table-block {
+  border-left: 5px solid var(--accent);
+}
+
+html[data-theme='blueprint'] .table-block:nth-of-type(2n) {
+  border-left-color: var(--sage);
+}
+
+html[data-theme='blueprint'] .table-block:nth-of-type(3n) {
+  border-left-color: var(--butter);
+}
+
+html[data-theme='blueprint'] .table-block:nth-of-type(4n) {
+  border-left-color: var(--clay);
+}
+
+@media (max-width: 900px) {
+  html[data-theme='blueprint'] .page {
+    display: block;
+    width: calc(100% - 28px);
+    padding-top: 24px;
+  }
+
+  html[data-theme='blueprint'] .results {
+    margin-top: 20px;
+  }
+
+  html[data-theme='blueprint'] .dossier-cover .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* TE panels get stronger rectangular rhythm */
+html[data-theme='te'] .table-block {
+  border-left: 8px solid var(--butter);
+}
+
+html[data-theme='te'] .table-block:nth-of-type(2n) {
+  border-left-color: var(--clay);
+}
+
+html[data-theme='te'] .table-block:nth-of-type(3n) {
+  border-left-color: var(--sky);
+}
+
+html[data-theme='te'] .table-block:nth-of-type(4n) {
+  border-left-color: var(--sage);
+}
+
+html[data-theme='te'] .dossier-cover .stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+html[data-theme='blueprint'] h1 {
+  font-size: clamp(30px, 2.9vw, 45px);
+  overflow-wrap: anywhere;
+}
+
+html[data-theme='blueprint'] .dossier-repo {
+  font-size: clamp(24px, 2.7vw, 38px);
+  overflow-wrap: anywhere;
+}
+
+html[data-theme='te'] .dossier-repo {
+  font-size: clamp(28px, 3.2vw, 44px);
+  overflow-wrap: anywhere;
+}
+
+/* Blueprint drafting sheet background and frame */
+html[data-theme='blueprint'] body {
+  background-color: #061626;
+  background-image:
+    linear-gradient(rgba(94, 231, 255, 0.17) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 231, 255, 0.17) 1px, transparent 1px),
+    linear-gradient(rgba(94, 231, 255, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 231, 255, 0.075) 1px, transparent 1px),
+    radial-gradient(circle at 50% 0%, rgba(27, 89, 122, 0.35), transparent 60%);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px, 100% 100%;
+  background-position: -1px -1px;
+}
+
+html[data-theme='blueprint'] body::before {
+  content: '';
+  position: fixed;
+  inset: 14px;
+  pointer-events: none;
+  z-index: 0;
+  border: 1px solid rgba(94, 231, 255, 0.24);
+  background:
+    linear-gradient(var(--accent), var(--accent)) left 0 top 0 / 22px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left 0 top 0 / 1px 22px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right 0 top 0 / 22px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right 0 top 0 / 1px 22px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left 0 bottom 0 / 22px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left 0 bottom 0 / 1px 22px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right 0 bottom 0 / 22px 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right 0 bottom 0 / 1px 22px no-repeat;
+}
+
+html[data-theme='blueprint'] .page {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme='blueprint'] .page::before {
+  content: 'MAMMUT / BLUEPRINT / REV 01';
+  position: fixed;
+  left: 20px;
+  bottom: 18px;
+  z-index: 1;
+  color: rgba(135, 179, 201, 0.72);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  pointer-events: none;
+}
+
+html[data-theme='blueprint'] .results {
+  padding-left: 22px;
+  border-left: 1px dashed rgba(94, 231, 255, 0.36);
+}
+
+html[data-theme='blueprint'] .dossier-cover {
+  border: 1px solid var(--accent);
+  box-shadow: 10px 10px 0 rgba(94, 231, 255, 0.1);
+}
+
+html[data-theme='blueprint'] .dossier-cover::after {
+  content: 'DWG MAM-01  ·  SCALE 1:1  ·  SHEET 01';
+  display: block;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(94, 231, 255, 0.28);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+html[data-theme='blueprint'] .table-heading {
+  border-top: 1px dashed rgba(94, 231, 255, 0.3);
+  border-bottom: 1px dashed rgba(94, 231, 255, 0.3);
+}
+
+html[data-theme='blueprint'] .table-heading::before,
+html[data-theme='blueprint'] .section-heading::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  vertical-align: 2px;
+}
+
+html[data-theme='blueprint'] .history::before {
+  content: 'INDEX /';
+  display: block;
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
 }

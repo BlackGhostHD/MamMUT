@@ -1,12 +1,31 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   analysisEventsURL,
   startAnalysis,
+  fetchTrendingMemes,
   type AnalyzeJob,
   type AnalyzeResult,
+  type MemeGif,
 } from './api/client'
 import StatsView from './components/StatsView.vue'
+
+type Theme = 'field' | 'te' | 'blueprint'
+const storedTheme =
+  typeof localStorage !== 'undefined' ? localStorage.getItem('mammut:theme') : null
+const theme = ref<Theme>(storedTheme === 'te' ? 'te' : storedTheme === 'blueprint' ? 'blueprint' : 'field')
+document.documentElement.dataset.theme = theme.value
+
+function setTheme(next: Theme) {
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  try {
+    localStorage.setItem('mammut:theme', next)
+  } catch {
+    // Theme remains session-only.
+  }
+  window.dispatchEvent(new Event('mammut-theme'))
+}
 
 const repoUrl = ref('')
 const loading = ref(false)
@@ -39,6 +58,7 @@ const progressMemes = [
   'No code was harmed. Emotionally, maybe.',
 ]
 const memeIndex = ref(Math.floor(Math.random() * progressMemes.length))
+const trendingGifs = ref<MemeGif[]>([])
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -135,7 +155,7 @@ function historyMeta(entry: HistoryEntry): string {
 }
 
 const analysisSteps = [
-  { id: 'cloning', label: 'Clone repository', hint: 'Partial clone with full commit history' },
+  { id: 'cloning', label: 'Clone repository', hint: 'Partial clone since 2024' },
   { id: 'scanning', label: 'Scan files', hint: 'Find supported source files' },
   { id: 'parsing', label: 'Parse with tree-sitter', hint: 'Build ASTs and extract imports' },
   { id: 'history', label: 'Analyze commit history', hint: 'Churn, co-change, before/after 2025-03-01' },
@@ -213,6 +233,22 @@ function stepDetail(id: string): string {
   return analysisSteps.find((step) => step.id === id)?.hint ?? ''
 }
 
+async function loadTrendingMemes() {
+  try {
+    const { data, error } = await fetchTrendingMemes()
+    if (!error && data?.available) {
+      trendingGifs.value = data.gifs.slice(0, 12)
+    }
+  } catch {
+    // Text memes remain available.
+  }
+}
+
+function currentGif(): MemeGif | null {
+  if (trendingGifs.value.length === 0) return null
+  return trendingGifs.value[memeIndex.value % trendingGifs.value.length]
+}
+
 function startMemes() {
   if (memeTimer !== null) return
   memeTimer = setInterval(() => {
@@ -250,6 +286,8 @@ async function analyze() {
   result.value = null
   memeIndex.value = Math.floor(Math.random() * progressMemes.length)
   startMemes()
+  await nextTick()
+  document.querySelector('.progress-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   try {
     const { data, error, response } = await startAnalysis(url)
@@ -305,6 +343,8 @@ async function analyze() {
   }
 }
 
+onMounted(loadTrendingMemes)
+
 onBeforeUnmount(() => {
   stopStream()
   stopMemes()
@@ -313,12 +353,29 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="page">
+    <div class="design-bar">
+      <span class="design-label">MamMUT / design</span>
+      <div class="theme-switch" role="group" aria-label="Visual theme">
+        <button type="button" :class="{ active: theme === 'field' }" @click="setTheme('field')">
+          Field notes
+        </button>
+        <button type="button" :class="{ active: theme === 'te' }" @click="setTheme('te')">
+          TE-01
+        </button>
+        <button
+          type="button"
+          :class="{ active: theme === 'blueprint' }"
+          @click="setTheme('blueprint')"
+        >
+          Blueprint
+        </button>
+      </div>
+    </div>
     <header class="masthead">
       <p class="eyebrow">MamMUT</p>
-      <h1>Repository parse statistics</h1>
+      <h1>Read the architecture.</h1>
       <p class="lede">
-        Point the backend at a public git repository. It clones the default branch, parses supported
-        source files with tree-sitter community grammars, and reports what it found.
+        Point it at a repository. Get the map, the history, the smells, and a verdict with receipts.
       </p>
     </header>
 
@@ -342,21 +399,6 @@ onBeforeUnmount(() => {
       </div>
       <p class="hint">Public HTTP(S) URLs only. Partial clone with commit history; deleted after analysis.</p>
     </form>
-
-    <section v-if="history.length > 0" class="history">
-      <div class="history-heading">
-        <h2>Recent analyses</h2>
-        <button type="button" class="ghost-button" @click="clearHistory">Clear</button>
-      </div>
-      <ul class="history-list">
-        <li v-for="entry in history" :key="entry.id">
-          <button type="button" class="history-item" @click="openHistory(entry)">
-            <span class="history-repo">{{ entry.result.repo_url }}</span>
-            <span class="history-meta">{{ historyMeta(entry) }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
 
     <div v-if="loading" class="progress-card" role="status" aria-live="polite">
       <div class="progress-heading">
@@ -382,7 +424,12 @@ onBeforeUnmount(() => {
           </span>
         </li>
       </ol>
-      <p class="progress-meme" aria-live="polite">{{ progressMemes[memeIndex] }}</p>
+      <div v-if="currentGif()" class="progress-gif">
+        <img :src="currentGif()?.preview" :alt="currentGif()?.title || 'progress meme'" />
+      </div>
+      <p class="progress-meme" aria-live="polite">
+        {{ currentGif()?.title || progressMemes[memeIndex] }}
+      </p>
       <div class="progress-track" :class="{ indeterminate: progressPercent === null }">
         <div
           class="progress-fill"
@@ -398,6 +445,21 @@ onBeforeUnmount(() => {
         <span v-if="progressLabel">{{ progressLabel }}</span>
       </div>
     </div>
+
+    <section v-if="history.length > 0" class="history">
+      <div class="history-heading">
+        <h2>Recent analyses</h2>
+        <button type="button" class="ghost-button" @click="clearHistory">Clear</button>
+      </div>
+      <ul class="history-list">
+        <li v-for="entry in history" :key="entry.id">
+          <button type="button" class="history-item" @click="openHistory(entry)">
+            <span class="history-repo">{{ entry.result.repo_url }}</span>
+            <span class="history-meta">{{ historyMeta(entry) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
 
     <p v-if="errorMessage" class="status error" role="alert">
       {{ errorMessage }}

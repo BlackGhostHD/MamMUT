@@ -19,9 +19,15 @@ export type Hotspot = HistoryReport['hotspots'][number]
 export type CoChange = HistoryReport['co_changes'][number]
 export type AIReview = components['schemas']['AIReview']
 export type ReviewFacts = components['schemas']['ReviewFacts']
+export type MemeResponse = components['schemas']['MemeResponse']
+export type MemeGif = components['schemas']['MemeGif']
 
 export function requestAIReview(facts: ReviewFacts) {
   return api.POST('/api/analyze/review', { body: facts })
+}
+
+export function fetchTrendingMemes() {
+  return api.GET('/api/memes')
 }
 
 export type AnalyzeJob =

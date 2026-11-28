@@ -785,6 +785,61 @@
         ],
         "type": "object"
       },
+      "MemeGif": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "preview"
+        ],
+        "type": "object"
+      },
+      "MemeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "//schemas/MemeResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "gifs": {
+            "items": {
+              "$ref": "#/components/schemas/MemeGif"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "gifs"
+        ],
+        "type": "object"
+      },
       "MonthActivity": {
         "additionalProperties": false,
         "properties": {
@@ -1464,6 +1519,37 @@
         "summary": "Ask the model for an evidence-backed architecture review",
         "tags": [
           "analysis"
+        ]
+      }
+    },
+    "/api/memes": {
+      "get": {
+        "operationId": "trending-memes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get trending Giphy GIFs for the progress screen",
+        "tags": [
+          "meta"
         ]
       }
     }

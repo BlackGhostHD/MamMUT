@@ -11,6 +11,7 @@ const props = defineProps<{
 
 const container = ref<HTMLDivElement | null>(null)
 const selected = ref<GraphNode | null>(null)
+const focusedCommunityId = ref<number | null>(null)
 const selectedLanguages = ref<string[]>([])
 const numberFormat = new Intl.NumberFormat()
 let cy: Core | null = null
@@ -201,6 +202,99 @@ function formatNumber(value: number): string {
   return numberFormat.format(value)
 }
 
+type Point = { x: number; y: number }
+
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+
+// Deterministic cluster layout: each community gets a packed disc, and the
+// discs are shelf-packed into rows. Nodes never depend on physics/runtime order.
+function communityLayout(graph: CodeGraph): Map<string, Point> {
+  const groups = new Map<number, GraphNode[]>()
+  for (const node of graph.nodes) {
+    const group = groups.get(node.community)
+    if (group) group.push(node)
+    else groups.set(node.community, [node])
+  }
+
+  const clusters = [...groups.entries()]
+    .map(([id, nodes]) => {
+      const sorted = [...nodes].sort(
+        (a, b) => b.degree - a.degree || a.id.localeCompare(b.id),
+      )
+      const radius = 30 + 48 * Math.sqrt(Math.max(0, sorted.length - 1))
+      return { id, nodes: sorted, radius }
+    })
+    .sort((a, b) => b.radius - a.radius || a.id - b.id)
+
+  const gap = 64
+  const area = clusters.reduce((sum, cluster) => sum + Math.PI * cluster.radius ** 2, 0)
+  const rowWidth = Math.max(720, Math.sqrt(area) * 1.35)
+  const positions = new Map<string, Point>()
+  let cursorX = 0
+  let cursorY = 0
+  let rowHeight = 0
+
+  for (const cluster of clusters) {
+    const diameter = cluster.radius * 2
+    if (cursorX > 0 && cursorX + diameter > rowWidth) {
+      cursorX = 0
+      cursorY += rowHeight + gap
+      rowHeight = 0
+    }
+    const centerX = cursorX + cluster.radius
+    const centerY = cursorY + cluster.radius
+    cluster.nodes.forEach((node, index) => {
+      const radius = index === 0 ? 0 : 48 * Math.sqrt(index)
+      const angle = index * GOLDEN_ANGLE
+      positions.set(node.id, {
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+      })
+    })
+    cursorX += diameter + gap
+    rowHeight = Math.max(rowHeight, diameter)
+  }
+
+  return positions
+}
+
+function clearCommunityHighlight() {
+  focusedCommunityId.value = null
+  cy?.elements().removeClass('community-focus')
+}
+
+function applyCommunityFocus(id: number) {
+  if (!cy) return
+  const focusedIds = new Set(
+    displayGraph.value.nodes
+      .filter((node) => node.community === id)
+      .map((node) => node.id),
+  )
+  const nodes = cy.nodes().filter((node) => focusedIds.has(node.id()))
+  selected.value = null
+  cy.elements().removeClass('community-focus faded').unselect()
+  if (nodes.empty()) {
+    focusedCommunityId.value = null
+    return
+  }
+  const edges = nodes.edgesWith(nodes)
+  const focused = nodes.union(edges)
+  focused.addClass('community-focus')
+  cy.elements().difference(focused).addClass('faded')
+}
+
+function focusCommunity(community: Community) {
+  const next = focusedCommunityId.value === community.id ? null : community.id
+  focusedCommunityId.value = next
+  if (!cy) return
+  cy.elements().removeClass('community-focus faded').unselect()
+  selected.value = null
+  if (next === null) return
+  applyCommunityFocus(next)
+  container.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  cy.animate({ center: { eles: cy.elements('.community-focus') } }, { duration: 320 })
+}
+
 function fitGraph() {
   cy?.fit(undefined, 40)
 }
@@ -214,6 +308,7 @@ function focusNode(path: string) {
   }
   const node = cy.getElementById(path)
   if (node.empty()) return
+  clearCommunityHighlight()
   cy.elements().removeClass('faded')
   cy.elements().unselect()
   node.select()
@@ -272,9 +367,18 @@ async function renderGraph() {
   await nextTick()
   if (!container.value) return
   const graph = displayGraph.value
+  const positions = communityLayout(graph)
+  const blueprint = document.documentElement.dataset.theme === 'blueprint'
+  const nodeBorder = blueprint ? '#061626' : '#f8f4ec'
+  const nodeLabel = blueprint ? '#d9f4ff' : '#3b3f42'
+  const labelBackground = blueprint ? '#061626' : '#f8f4ec'
+  const selectedBorder = blueprint ? '#5ee7ff' : '#2f3437'
+  const edgeColor = blueprint ? '#4782a5' : '#8d948f'
+  const edgeOpacity = blueprint ? 0.78 : 0.62
 
   const elements = [
     ...graph.nodes.map((node) => ({
+      position: positions.get(node.id) ?? { x: 0, y: 0 },
       data: {
         id: node.id,
         label: node.label,
@@ -305,11 +409,11 @@ async function renderGraph() {
         style: {
           'background-color': 'data(color)',
           'border-width': 1,
-          'border-color': '#f8f4ec',
+          'border-color': nodeBorder,
           width: 'data(size)',
           height: 'data(size)',
           label: 'data(label)',
-          color: '#3b3f42',
+          color: nodeLabel,
           'font-size': 8,
           'text-valign': 'bottom',
           'text-halign': 'center',
@@ -317,7 +421,7 @@ async function renderGraph() {
           'text-max-width': '96px',
           'text-wrap': 'ellipsis',
           'min-zoomed-font-size': 11,
-          'text-background-color': '#f8f4ec',
+          'text-background-color': labelBackground,
           'text-background-opacity': 0.72,
           'text-background-padding': '2px',
           'text-background-shape': 'roundrectangle',
@@ -327,7 +431,7 @@ async function renderGraph() {
         selector: 'node:selected',
         style: {
           'border-width': 3,
-          'border-color': '#2f3437',
+          'border-color': selectedBorder,
         },
       },
       {
@@ -337,26 +441,38 @@ async function renderGraph() {
         },
       },
       {
+        selector: 'node.community-focus',
+        style: {
+          'border-width': 3,
+          'border-color': selectedBorder,
+        },
+      },
+      {
         selector: 'edge',
         style: {
           width: 2.2,
-          'line-color': '#8d948f',
-          'target-arrow-color': '#8d948f',
+          'line-color': edgeColor,
+          'target-arrow-color': edgeColor,
           'target-arrow-shape': 'triangle',
           'arrow-scale': 0.9,
           'curve-style': 'bezier',
           'line-cap': 'round',
-          opacity: 0.62,
+          opacity: edgeOpacity,
+        },
+      },
+      {
+        selector: 'edge.community-focus',
+        style: {
+          'line-color': selectedBorder,
+          'target-arrow-color': selectedBorder,
+          opacity: 1,
         },
       },
     ],
     layout: {
-      name: 'concentric',
+      name: 'preset',
       fit: true,
       padding: 50,
-      concentric: (node) => Number(node.data('degree')) + 1,
-      levelWidth: () => 3,
-      minNodeSpacing: 20,
     },
   })
 
@@ -367,11 +483,14 @@ async function renderGraph() {
       const path = pendingFocusPath
       pendingFocusPath = null
       focusNode(path)
+    } else if (focusedCommunityId.value !== null) {
+      applyCommunityFocus(focusedCommunityId.value)
     }
   })
 
   cy.on('tap', 'node', (event) => {
     const node = displayGraph.value.nodes.find((entry) => entry.id === event.target.id())
+    clearCommunityHighlight()
     selected.value = node ?? null
     cy?.elements().removeClass('faded')
     event.target.select()
@@ -379,6 +498,7 @@ async function renderGraph() {
   })
   cy.on('tap', (event) => {
     if (event.target === cy) {
+      clearCommunityHighlight()
       selected.value = null
       cy?.elements().removeClass('faded')
       cy?.elements().unselect()
@@ -392,11 +512,21 @@ async function renderGraph() {
   resizeObserver.observe(container.value)
 }
 
-onMounted(renderGraph)
+function handleThemeChange() {
+  renderGraph()
+}
+
+onMounted(() => {
+  window.addEventListener('mammut-theme', handleThemeChange)
+  renderGraph()
+})
 watch(() => props.graph, resetLanguageFilter)
 watch(() => props.focusPath, (path) => { if (path) focusNode(path) })
 watch(displayGraph, renderGraph, { flush: 'post' })
-onBeforeUnmount(destroyGraph)
+onBeforeUnmount(() => {
+  window.removeEventListener('mammut-theme', handleThemeChange)
+  destroyGraph()
+})
 </script>
 
 <template>
@@ -505,8 +635,8 @@ onBeforeUnmount(destroyGraph)
         <div class="coupling-heading">
           <h3>Communities &amp; coupling</h3>
           <span>
-            {{ displayGraph.naming_source === 'ai' ? 'AI-named' : 'heuristic names' }} · internal /
-            external import edges · cohesion
+            {{ displayGraph.naming_source === 'ai' ? 'AI-named' : 'heuristic names' }} · click a
+            community to isolate it
           </span>
         </div>
         <div class="community-scroll">
@@ -521,7 +651,17 @@ onBeforeUnmount(destroyGraph)
               </tr>
             </thead>
             <tbody>
-              <tr v-for="community in displayGraph.communities" :key="community.id">
+              <tr
+                v-for="community in displayGraph.communities"
+                :key="community.id"
+                class="community-row"
+                :class="{ 'community-focused': focusedCommunityId === community.id }"
+                tabindex="0"
+                :title="`Highlight ${community.label} in the graph`"
+                @click="focusCommunity(community)"
+                @keydown.enter.prevent="focusCommunity(community)"
+                @keydown.space.prevent="focusCommunity(community)"
+              >
                 <td>
                   <span
                     class="swatch"

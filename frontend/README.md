@@ -5,9 +5,11 @@ repository URL and the backend clones it, parses supported files with
 tree-sitter, and returns per-language and per-file statistics plus a file-level
 dependency graph.
 
-The graph renders with Cytoscape using a fast static concentric layout (no
-live physics). Node size grows with import connections; color marks a Louvain
-community detected from the import topology. Community labels are AI-generated
+The graph renders with Cytoscape using a deterministic static cluster layout (no
+live physics): files from the same Louvain community share a packed disc, so
+communities stay visually separate. Clicking a community row isolates that
+community and dims the rest. Node size grows with import connections; color
+marks the community. Community labels are AI-generated
 when the backend has a model key, otherwise directory-derived. Language chips
 filter the graph and recompute displayed degrees, cohesion, and modularity. The
 coupling table shows every community's size, internal/external edges, and

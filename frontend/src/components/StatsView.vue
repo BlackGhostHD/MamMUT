@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AnalyzeResult, Hotspot } from '../api/client'
 import QualityReport from './QualityReport.vue'
 import AIReview from './AIReview.vue'
@@ -14,6 +14,7 @@ const props = defineProps<{
 const numberFormat = new Intl.NumberFormat()
 
 const languageStrip = computed(() => {
+  void themeTick.value
   const languages = props.result.languages.filter((language) => language.lines > 0).slice(0, 8)
   const total = languages.reduce((sum, language) => sum + language.lines, 0)
   return languages.map((language, index) => ({
@@ -39,6 +40,7 @@ function nodeColor(path: string): string {
 }
 
 const coChangeGraph = computed(() => {
+  void themeTick.value
   const pairs = (props.result.history.co_changes ?? []).slice(0, 8)
   const paths = [...new Set(pairs.flatMap((pair) => [pair.source, pair.target]))]
   const width = 760
@@ -62,6 +64,7 @@ const coChangeGraph = computed(() => {
   return { nodes, links, width, height }
 })
 const focusedPath = ref('')
+const themeTick = ref(0)
 const graphAnchor = ref<HTMLElement | null>(null)
 
 function focusPath(path: string) {
@@ -71,6 +74,13 @@ function focusPath(path: string) {
     graphAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   })
 }
+
+function handleThemeChange() {
+  themeTick.value++
+}
+
+onMounted(() => window.addEventListener('mammut-theme', handleThemeChange))
+onBeforeUnmount(() => window.removeEventListener('mammut-theme', handleThemeChange))
 
 function formatNumber(value: number): string {
   return numberFormat.format(value)
