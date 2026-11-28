@@ -2520,3 +2520,114 @@ html[data-theme='blueprint'] .history::before {
   font-size: 9px;
   letter-spacing: 0.18em;
 }
+
+/* Larger, more prominent progress memes */
+.progress-gif {
+  margin-top: 18px;
+  padding: 8px;
+}
+
+.progress-gif img {
+  width: clamp(150px, 19vw, 260px);
+  height: clamp(100px, 13vw, 170px);
+  border: 2px solid var(--border);
+  object-fit: cover;
+}
+
+.progress-meme {
+  padding: 9px 13px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Blueprint: analysis owns the empty report column, meme gets a poster slot */
+html[data-theme='blueprint'] .progress-card {
+  grid-column: 2;
+  grid-row: 2 / span 10;
+  align-self: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 36%);
+  column-gap: 28px;
+  row-gap: 14px;
+  margin: 0;
+  padding: 26px 28px;
+}
+
+html[data-theme='blueprint'] .progress-heading {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html[data-theme='blueprint'] .step-list {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+html[data-theme='blueprint'] .progress-gif {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  width: 100%;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid var(--accent);
+  background: #04121f;
+}
+
+html[data-theme='blueprint'] .progress-gif img {
+  width: 100%;
+  height: clamp(180px, 24vw, 320px);
+  border: 1px solid var(--border);
+}
+
+html[data-theme='blueprint'] .progress-meme {
+  grid-column: 2;
+  grid-row: 3;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--accent);
+  background: #0c354b;
+  color: var(--accent);
+  font-size: 13px;
+  transform: none;
+}
+
+html[data-theme='blueprint'] .progress-track {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  margin-top: 0;
+}
+
+html[data-theme='blueprint'] .progress-meta {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
+
+@media (max-width: 900px) {
+  html[data-theme='blueprint'] .progress-card {
+    display: block;
+    padding: 20px;
+  }
+
+  html[data-theme='blueprint'] .progress-gif {
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 16px;
+  }
+
+  html[data-theme='blueprint'] .progress-gif img {
+    width: clamp(150px, 45vw, 240px);
+    height: clamp(100px, 30vw, 160px);
+  }
+
+  html[data-theme='blueprint'] .progress-meme {
+    margin-top: 12px;
+  }
+
+  html[data-theme='blueprint'] .progress-track {
+    margin-top: 12px;
+  }
+}
