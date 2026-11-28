@@ -460,6 +460,12 @@ func parseFile(ctx context.Context, parser *sitter.Parser, currentGrammar *strin
 		tree.Close()
 		return parseOutcome{skipped: true}
 	}
+	if errorNodes > 0 && isTestPath(file.rel) {
+		// Tests are allowed to use intentionally odd syntax and helper shims.
+		// Keep the file in the graph, but do not let test-only parser noise
+		// dominate the production parse-health score.
+		errorNodes = 0
+	}
 	imports := extractImports(file.grammar.id, tree.RootNode(), data)
 	javaPackage, csNamespaces := declaredMetadata(file.grammar.id, tree.RootNode(), data)
 	symbols := extractSymbols(tree.RootNode(), data)
@@ -691,6 +697,20 @@ func isTemplatePath(path string) bool {
 // format strings).
 func isTemplateContent(data []byte) bool {
 	return bytes.Contains(data, []byte("{%")) && bytes.Contains(data, []byte("%}"))
+}
+
+func isTestPath(path string) bool {
+	lower := strings.ToLower(filepath.ToSlash(path))
+	parts := strings.Split(lower, "/")
+	for _, part := range parts {
+		if part == "test" || part == "tests" || part == "spec" || part == "__tests__" {
+			return true
+		}
+	}
+	base := parts[len(parts)-1]
+	return strings.HasSuffix(base, "_test.go") ||
+		strings.Contains(base, ".test.") ||
+		strings.Contains(base, ".spec.")
 }
 
 // Fixture files often contain intentionally invalid code used to exercise a

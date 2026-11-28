@@ -77,7 +77,8 @@ worker. Template sources (`*.tera.rs`, Jinja, Handlebars, and Tera block-tag
 content) are skipped instead of counted as syntax errors. Files under
 `testdata`, `fixtures`, or `tests/data` are skipped only when their parse produces
 ERROR/MISSING nodes, so intentionally invalid parser fixtures do not poison the
-report.
+report. Test sources remain in the graph but their parser ERROR nodes are not
+scored, since tests may deliberately exercise invalid syntax.
 
 ## History and hotspots
 

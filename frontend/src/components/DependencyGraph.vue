@@ -13,6 +13,7 @@ const props = defineProps<{
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
 const selected = ref<GraphNode | null>(null)
 const focusedCommunityId = ref<number | null>(null)
 const selectedLanguages = ref<string[]>([])
@@ -424,6 +425,30 @@ function springLayout(graph: CodeGraph, seed: number): Map<string, Point> {
     }
   }
 
+  // Keep small graphs from being fitted down to tiny dots by normalizing their
+  // physical extent. The relative cluster geometry is preserved.
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const point of positions) {
+    minX = Math.min(minX, point.x)
+    minY = Math.min(minY, point.y)
+    maxX = Math.max(maxX, point.x)
+    maxY = Math.max(maxY, point.y)
+  }
+  const span = Math.max(maxX - minX, maxY - minY)
+  const targetSpan = Math.max(480, Math.min(1600, 60 * Math.sqrt(nodes.length) + 240))
+  if (span > 0) {
+    const scale = targetSpan / span
+    const centerX = (minX + maxX) / 2
+    const centerY = (minY + maxY) / 2
+    for (const point of positions) {
+      point.x = (point.x - centerX) * scale
+      point.y = (point.y - centerY) * scale
+    }
+  }
+
   const result = new Map(nodes.map((node, index) => [node.id, positions[index]]))
   layoutCache.set(signature, result)
   while (layoutCache.size > 8) {
@@ -606,6 +631,8 @@ async function renderGraph() {
   const selectedBorder = highContrast ? '#00ffff' : '#5ee7ff'
   const edgeColor = highContrast ? '#c4f6ff' : '#4782a5'
   const edgeOpacity = highContrast ? 0.95 : 0.78
+  const minLabelZoom = graph.nodes.length <= 80 ? 4 : 11
+  const labelSize = graph.nodes.length <= 80 ? 10 : 8
 
   const elements = [
     ...graph.nodes.map((node) => ({
@@ -645,13 +672,13 @@ async function renderGraph() {
           height: 'data(size)',
           label: 'data(label)',
           color: nodeLabel,
-          'font-size': 8,
+          'font-size': labelSize,
           'text-valign': 'bottom',
           'text-halign': 'center',
           'text-margin-y': 4,
           'text-max-width': '96px',
           'text-wrap': 'ellipsis',
-          'min-zoomed-font-size': 11,
+          'min-zoomed-font-size': minLabelZoom,
           'text-background-color': labelBackground,
           'text-background-opacity': 0.72,
           'text-background-padding': '2px',
@@ -750,6 +777,24 @@ function communitySwatchColor(id: number): string {
   return communityColor(id)
 }
 
+function focusSearchShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key !== '/') return
+  const target = event.target as HTMLElement | null
+  if (
+    target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  ) {
+    return
+  }
+  event.preventDefault()
+  searchInput.value?.focus()
+  searchInput.value?.select()
+}
+
 function handleThemeChange() {
   themeTick.value++
   renderGraph()
@@ -757,6 +802,7 @@ function handleThemeChange() {
 
 onMounted(() => {
   window.addEventListener('mammut-appearance', handleThemeChange)
+  window.addEventListener('keydown', focusSearchShortcut)
   renderGraph()
 })
 watch(() => props.graph, resetLanguageFilter)
@@ -764,6 +810,7 @@ watch(() => props.focusPath, (path) => { if (path) focusNode(path) })
 watch(displayGraph, renderGraph, { flush: 'post' })
 onBeforeUnmount(() => {
   window.removeEventListener('mammut-appearance', handleThemeChange)
+  window.removeEventListener('keydown', focusSearchShortcut)
   destroyGraph()
 })
 </script>
@@ -805,6 +852,7 @@ onBeforeUnmount(() => {
       <label for="graph-file-search">Find a file</label>
       <input
         id="graph-file-search"
+        ref="searchInput"
         v-model="query"
         type="search"
         placeholder="Search path or filename…"

@@ -45,3 +45,22 @@ func TestFixturePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestTestPaths(t *testing.T) {
+	for _, path := range []string{
+		"huma_test.go",
+		"src/test/java/FooTest.java",
+		"tests/test_parser.py",
+		"src/__tests__/app.test.ts",
+		"pkg/spec/runner.rb",
+	} {
+		if !isTestPath(path) {
+			t.Fatalf("expected test path: %s", path)
+		}
+	}
+	for _, path := range []string{"src/main.go", "internal/analyzer/analyzer.go", "src/app.tsx"} {
+		if isTestPath(path) {
+			t.Fatalf("unexpected test path: %s", path)
+		}
+	}
+}
