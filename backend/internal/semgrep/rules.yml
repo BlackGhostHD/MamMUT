@@ -1,0 +1,194 @@
+rules:
+  - id: mammut-todo-marker
+    languages: [generic]
+    severity: INFO
+    message: "TODO/FIXME/HACK/XXX marker left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    paths:
+      include:
+        - "*.go"
+        - "*.java"
+        - "*.js"
+        - "*.jsx"
+        - "*.ts"
+        - "*.tsx"
+        - "*.mjs"
+        - "*.cjs"
+        - "*.py"
+        - "*.rs"
+        - "*.rb"
+        - "*.php"
+        - "*.cs"
+        - "*.c"
+        - "*.h"
+        - "*.cc"
+        - "*.cpp"
+        - "*.hpp"
+    pattern-regex: '(?i)\b(TODO|FIXME|HACK|XXX)\b'
+
+  - id: mammut-js-console-log
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "console.log/debug left in source."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern-either:
+      - pattern: console.log(...)
+      - pattern: console.debug(...)
+      - pattern: debugger
+
+  - id: mammut-js-loose-equality
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Loose equality coerces values; use === or !==."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern-either:
+      - pattern: $A == $B
+      - pattern: $A != $B
+
+  - id: mammut-ts-explicit-any
+    languages: [typescript]
+    severity: WARNING
+    message: "Explicit any disables type checking."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: "$X: any"
+
+  - id: mammut-js-empty-catch
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Empty catch block swallows exceptions."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: |
+      try { ... } catch ($ERR) { }
+
+  - id: mammut-js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Avoid eval; it executes arbitrary code."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: eval(...)
+
+  - id: mammut-python-print
+    languages: [python]
+    severity: INFO
+    message: "print() left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: print(...)
+
+  - id: mammut-python-empty-except
+    languages: [python]
+    severity: WARNING
+    message: "Empty except block swallows exceptions."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: |
+      try:
+        ...
+      except $ERR:
+        pass
+
+  - id: mammut-python-broad-except
+    languages: [python]
+    severity: WARNING
+    message: "Catching Exception hides failure modes."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: |
+      try:
+        ...
+      except Exception:
+        ...
+
+  - id: mammut-go-fmt-print
+    languages: [go]
+    severity: INFO
+    message: "Debug fmt print left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: fmt.Println(...)
+      - pattern: fmt.Printf(...)
+
+  - id: mammut-go-empty-error-check
+    languages: [go]
+    severity: WARNING
+    message: "Empty error check hides failures."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: |
+      if $ERR != nil { }
+
+  - id: mammut-java-empty-catch
+    languages: [java]
+    severity: WARNING
+    message: "Empty catch block swallows exceptions."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: |
+      try { ... } catch ($TYPE $ERR) { }
+
+  - id: mammut-java-broad-catch
+    languages: [java]
+    severity: WARNING
+    message: "Catching Exception hides failure modes."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: catch (Exception $ERR) { ... }
+
+  - id: mammut-java-system-out
+    languages: [java]
+    severity: INFO
+    message: "System.out print left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: System.out.println(...)
+      - pattern: System.out.print(...)
+
+  - id: mammut-csharp-empty-catch
+    languages: [csharp]
+    severity: WARNING
+    message: "Empty catch block swallows exceptions."
+    metadata:
+      category: code-smell
+      confidence: HIGH
+    pattern: |
+      try { ... } catch ($TYPE $ERR) { }
+
+  - id: mammut-csharp-writeline
+    languages: [csharp]
+    severity: INFO
+    message: "Console.WriteLine left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: Console.WriteLine(...)
+
+  - id: mammut-ruby-puts
+    languages: [ruby]
+    severity: INFO
+    message: "puts left in source."
+    metadata:
+      category: code-smell
+      confidence: MEDIUM
+    pattern: puts ...

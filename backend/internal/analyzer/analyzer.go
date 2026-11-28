@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"backend/internal/semgrep"
+
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
@@ -143,6 +145,15 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 	if err != nil {
 		return nil, err
 	}
+
+	report(Progress{
+		Phase:        "linting",
+		FilesTotal:   len(candidates),
+		FilesDone:    len(candidates),
+		FilesParsed:  result.FilesParsed,
+		FilesSkipped: parseSkipped,
+	})
+	result.Lint = semgrep.Run(ctx, dir)
 
 	report(Progress{
 		Phase:        "finalizing",

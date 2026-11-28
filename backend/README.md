@@ -67,6 +67,15 @@ Invalid or non-public URLs return 400, clone failures 422, timeouts 504.
 Go, JavaScript, TypeScript, TSX, Python, Rust, Java, C, C++, C#, Ruby, PHP, and
 Bash, from the official `tree-sitter/tree-sitter-*` grammar modules.
 
+## Semgrep code smells
+
+After parsing, the backend runs the bundled rules in
+`internal/semgrep/rules.yml` with Semgrep. It uses `semgrep` from `PATH`, falling
+back to `uvx semgrep`. If neither is available, analysis still completes and
+`lint.available` is false with an install hint. Findings are capped at 200 for
+the response; `lint.total` and `lint.rules` retain full counts. The job exposes a
+`linting` phase before `finalizing`.
+
 ## Safety
 
 - HTTPS/HTTP URLs only; the host is resolved and private, loopback, link-local,
