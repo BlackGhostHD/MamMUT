@@ -17,9 +17,13 @@ import (
 const (
 	maxConcurrentJobs = 2
 	jobRetention      = 30 * time.Minute
+	jobDeadline       = 15 * time.Minute
 )
 
-var errTooManyJobs = errors.New("too many concurrent analysis jobs")
+var (
+	errTooManyJobs = errors.New("too many concurrent analysis jobs")
+	analysisGate   = make(chan struct{}, maxConcurrentJobs)
+)
 
 type jobStartInput struct {
 	Body struct {
@@ -67,16 +71,12 @@ type analysisJob struct {
 }
 
 type jobManager struct {
-	mu    sync.Mutex
-	jobs  map[string]*analysisJob
-	slots chan struct{}
+	mu   sync.Mutex
+	jobs map[string]*analysisJob
 }
 
 func newJobManager() *jobManager {
-	return &jobManager{
-		jobs:  make(map[string]*analysisJob),
-		slots: make(chan struct{}, maxConcurrentJobs),
-	}
+	return &jobManager{jobs: make(map[string]*analysisJob)}
 }
 
 func (m *jobManager) start(_ context.Context, in *jobStartInput) (*jobStartOutput, error) {
@@ -162,14 +162,14 @@ func (m *jobManager) Start(repoURL string) (string, error) {
 	m.mu.Unlock()
 
 	select {
-	case m.slots <- struct{}{}:
+	case analysisGate <- struct{}{}:
 	default:
 		return "", errTooManyJobs
 	}
 
 	id, err := newJobID()
 	if err != nil {
-		<-m.slots
+		<-analysisGate
 		return "", err
 	}
 
@@ -183,8 +183,9 @@ func (m *jobManager) Start(repoURL string) (string, error) {
 	m.mu.Unlock()
 
 	go func() {
-		defer func() { <-m.slots }()
-		ctx := context.Background()
+		defer func() { <-analysisGate }()
+		ctx, cancel := context.WithTimeout(context.Background(), jobDeadline)
+		defer cancel()
 
 		result, err := analyzer.AnalyzeWithProgress(ctx, repoURL, func(progress analyzer.Progress) {
 			m.update(id, progress)

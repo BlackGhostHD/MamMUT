@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -119,6 +120,12 @@ func Analyze(ctx context.Context, root string, currentFiles []string) HistoryRep
 		"--pretty=format:@@%H%x09%ad%x09%s",
 		"--name-only", "--no-renames",
 	)
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + os.Getenv("HOME"),
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=/dev/null",
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		report.Available = false

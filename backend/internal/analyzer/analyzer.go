@@ -12,8 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"backend/internal/history"
@@ -23,8 +25,11 @@ import (
 )
 
 const (
-	maxCloneDuration = 5 * time.Minute
-	maxFileDetails   = 200
+	maxCloneDuration      = 5 * time.Minute
+	maxFileDetails        = 200
+	maxSourceFileBytes    = 16 << 20
+	maxCandidateFiles     = 20000
+	maxCandidateFileBytes = 512 << 20
 )
 
 // Result is the summary returned to API clients.
@@ -111,7 +116,8 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 		}
 	}
 
-	if err := validateRepoURL(ctx, repoURL); err != nil {
+	target, err := validateRepoURL(ctx, repoURL)
+	if err != nil {
 		return nil, &InvalidURLError{Reason: err.Error()}
 	}
 
@@ -122,7 +128,7 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 	}
 	defer os.RemoveAll(dir)
 
-	if err := cloneRepository(ctx, repoURL, dir); err != nil {
+	if err := cloneRepository(ctx, target, dir); err != nil {
 		return nil, err
 	}
 
@@ -217,35 +223,57 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 	return result, nil
 }
 
-func validateRepoURL(ctx context.Context, raw string) error {
+type repoTarget struct {
+	URL     *url.URL
+	Host    string
+	Port    string
+	Address net.IP
+}
+
+func validateRepoURL(ctx context.Context, raw string) (*repoTarget, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return errors.New("repository URL is not a valid URL")
+		return nil, errors.New("repository URL is not a valid URL")
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return errors.New("repository URL must use http or https")
+		return nil, errors.New("repository URL must use http or https")
 	}
 	if u.User != nil {
-		return errors.New("repository URL must not contain credentials")
+		return nil, errors.New("repository URL must not contain credentials")
 	}
 	host := u.Hostname()
 	if host == "" {
-		return errors.New("repository URL is missing a host")
+		return nil, errors.New("repository URL is missing a host")
 	}
 	if strings.Trim(u.Path, "/") == "" {
-		return errors.New("repository URL is missing a repository path")
+		return nil, errors.New("repository URL is missing a repository path")
 	}
 
 	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil {
-		return fmt.Errorf("resolve repository host %q: %w", host, err)
+		return nil, fmt.Errorf("resolve repository host %q: %w", host, err)
 	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("repository host %q has no addresses", host)
+	}
+	var chosen net.IP
 	for _, addr := range ips {
 		if !isPublicAddress(addr.IP) {
-			return fmt.Errorf("repository host %q resolves to a non-public address", host)
+			return nil, fmt.Errorf("repository host %q resolves to a non-public address", host)
+		}
+		if chosen == nil || (chosen.To4() == nil && addr.IP.To4() != nil) {
+			chosen = addr.IP
 		}
 	}
-	return nil
+	port := u.Port()
+	if port == "" {
+		if u.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return &repoTarget{URL: u, Host: host, Port: port, Address: chosen}, nil
 }
 
 func isPublicAddress(ip net.IP) bool {
@@ -262,13 +290,38 @@ func isPublicAddress(ip net.IP) bool {
 	return true
 }
 
-func cloneRepository(ctx context.Context, repoURL, dir string) error {
+func gitEnvironment() []string {
+	keys := []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "XDG_CONFIG_HOME"}
+	env := make([]string, 0, len(keys)+5)
+	for _, key := range keys {
+		if value, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+value)
+		}
+	}
+	return append(env,
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_LFS_SKIP_SMUDGE=1",
+		"GIT_ALLOW_PROTOCOL=http:https",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=/dev/null",
+	)
+}
+
+func cloneRepository(ctx context.Context, target *repoTarget, dir string) error {
 	cloneCtx, cancel := context.WithTimeout(ctx, maxCloneDuration)
 	defer cancel()
 
-	cmd := exec.CommandContext(cloneCtx, "git", "clone",
-		"--filter=blob:none", "--shallow-since=2024-01-01", "--single-branch", "--no-tags", "--quiet", "--", repoURL, dir)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1")
+	address := target.Address.String()
+	if target.Address.To4() == nil {
+		address = "[" + address + "]"
+	}
+	resolveRule := fmt.Sprintf("%s:%s:%s", target.Host, target.Port, address)
+	cmd := exec.CommandContext(cloneCtx, "git",
+		"-c", "http.followRedirects=false",
+		"-c", "http.curloptResolve="+resolveRule,
+		"clone",
+		"--filter=blob:none", "--shallow-since=2024-01-01", "--single-branch", "--no-tags", "--quiet", "--", target.URL.String(), dir)
+	cmd.Env = gitEnvironment()
 	var stderr bytes.Buffer
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &stderr
@@ -288,14 +341,16 @@ func cloneRepository(ctx context.Context, repoURL, dir string) error {
 			strings.Contains(msg, "Authentication failed") {
 			return &RepositoryError{Reason: "could not clone repository: repository not found or requires authentication"}
 		}
-		return &RepositoryError{Reason: "could not clone repository: " + truncate(msg, 400)}
+		return &RepositoryError{Reason: "could not clone repository"}
 	}
 	return nil
 }
 
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	cmdArgs := append([]string{"-C", dir}, args...)
-	out, err := exec.CommandContext(ctx, "git", cmdArgs...).Output()
+	cmd := exec.CommandContext(ctx, "git", cmdArgs...)
+	cmd.Env = gitEnvironment()
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}
@@ -310,6 +365,7 @@ type sourceFile struct {
 
 func collectSourceFiles(ctx context.Context, root string, result *Result) ([]sourceFile, error) {
 	files := make([]sourceFile, 0)
+	var candidateBytes int64
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -327,6 +383,10 @@ func collectSourceFiles(ctx context.Context, root string, result *Result) ([]sou
 			return nil
 		}
 		result.FilesVisited++
+		if len(files) >= maxCandidateFiles || candidateBytes >= maxCandidateFileBytes {
+			result.FilesSkipped++
+			return fs.SkipAll
+		}
 
 		if isTemplatePath(path) {
 			result.FilesSkipped++
@@ -338,6 +398,12 @@ func collectSourceFiles(ctx context.Context, root string, result *Result) ([]sou
 			result.FilesSkipped++
 			return nil
 		}
+		info, err := entry.Info()
+		if err != nil || info.Size() > maxSourceFileBytes {
+			result.FilesSkipped++
+			return nil
+		}
+		candidateBytes += info.Size()
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			rel = path
@@ -352,79 +418,74 @@ func collectSourceFiles(ctx context.Context, root string, result *Result) ([]sou
 	return files, err
 }
 
-func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, progress ProgressFunc) ([]*parsedFile, int, error) {
-	parser := sitter.NewParser()
-	defer parser.Close()
+type parseOutcome struct {
+	file    *parsedFile
+	stats   LanguageStats
+	lines   int64
+	bytes   int64
+	nodes   int64
+	errors  int64
+	parsed  bool
+	skipped bool
+	err     error
+}
 
-	currentGrammar := ""
-	languages := make(map[string]*LanguageStats)
-	parsedFiles := make([]*parsedFile, 0)
-	parseSkipped := 0
+// parseFile parses one file with a worker-local parser. It never touches the
+// shared Result, so workers can run in parallel without locks.
+func parseFile(ctx context.Context, parser *sitter.Parser, currentGrammar *string, file sourceFile) parseOutcome {
+	info, statErr := os.Stat(file.path)
+	if statErr != nil || info.Size() > maxSourceFileBytes {
+		return parseOutcome{skipped: true}
+	}
+	data, err := os.ReadFile(file.path)
+	if err != nil || isBinary(data) || isTemplateContent(data) {
+		return parseOutcome{skipped: true}
+	}
+	if *currentGrammar != file.grammar.id {
+		if err := parser.SetLanguage(file.grammar.sitter); err != nil {
+			return parseOutcome{skipped: true}
+		}
+		*currentGrammar = file.grammar.id
+	}
 
-	parseOne := func(file sourceFile) error {
-		if err := ctx.Err(); err != nil {
-			return err
+	tree := parseSource(ctx, parser, data)
+	if tree == nil {
+		if ctx.Err() != nil {
+			return parseOutcome{err: ctx.Err()}
 		}
-		data, err := os.ReadFile(file.path)
-		if err != nil || isBinary(data) || isTemplateContent(data) {
-			result.FilesSkipped++
-			parseSkipped++
-			return nil
-		}
-		if currentGrammar != file.grammar.id {
-			if err := parser.SetLanguage(file.grammar.sitter); err != nil {
-				result.FilesSkipped++
-				parseSkipped++
-				return nil
-			}
-			currentGrammar = file.grammar.id
-		}
-
-		tree := parseSource(ctx, parser, data)
-		if tree == nil {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			result.FilesSkipped++
-			parseSkipped++
-			return nil
-		}
-		nodes, errorNodes := countNodes(tree.RootNode())
-		imports := extractImports(file.grammar.id, tree.RootNode(), data)
-		javaPackage, csNamespaces := declaredMetadata(file.grammar.id, tree.RootNode(), data)
-		symbols := extractSymbols(tree.RootNode(), data)
+		return parseOutcome{skipped: true}
+	}
+	nodes, errorNodes := countNodes(tree.RootNode())
+	if errorNodes > 0 && isFixturePath(file.rel) {
 		tree.Close()
+		return parseOutcome{skipped: true}
+	}
+	imports := extractImports(file.grammar.id, tree.RootNode(), data)
+	javaPackage, csNamespaces := declaredMetadata(file.grammar.id, tree.RootNode(), data)
+	symbols := extractSymbols(tree.RootNode(), data)
+	tree.Close()
 
-		lines := countLines(data)
-		result.FilesParsed++
-		result.TotalLines += lines
-		result.TotalBytes += int64(len(data))
-		result.TotalNodes += nodes
-		result.ErrorNodes += errorNodes
-
-		stats := languages[file.grammar.id]
-		if stats == nil {
-			stats = &LanguageStats{ID: file.grammar.id, Name: file.grammar.name}
-			languages[file.grammar.id] = stats
-		}
-		stats.Files++
-		stats.Lines += lines
-		stats.Bytes += int64(len(data))
-		stats.Nodes += nodes
-		stats.ErrorNodes += errorNodes
-
-		result.Files = append(result.Files, FileStats{
-			Path:       file.rel,
-			Language:   file.grammar.name,
+	lines := countLines(data)
+	languageName := file.grammar.name
+	return parseOutcome{
+		parsed: true,
+		lines:  lines,
+		bytes:  int64(len(data)),
+		nodes:  nodes,
+		errors: errorNodes,
+		stats: LanguageStats{
+			ID:         file.grammar.id,
+			Name:       languageName,
+			Files:      1,
 			Lines:      lines,
 			Bytes:      int64(len(data)),
 			Nodes:      nodes,
 			ErrorNodes: errorNodes,
-		})
-		parsedFiles = append(parsedFiles, &parsedFile{
+		},
+		file: &parsedFile{
 			path:         file.rel,
 			languageID:   file.grammar.id,
-			languageName: file.grammar.name,
+			languageName: languageName,
 			lines:        lines,
 			bytes:        int64(len(data)),
 			nodes:        nodes,
@@ -433,40 +494,141 @@ func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, p
 			javaPackage:  javaPackage,
 			csNamespaces: csNamespaces,
 			symbols:      symbols,
-		})
-		return nil
+		},
+	}
+}
+
+func parseSourceFiles(ctx context.Context, result *Result, files []sourceFile, progress ProgressFunc) ([]*parsedFile, int, error) {
+	if len(files) == 0 {
+		return nil, 0, nil
 	}
 
+	workerCount := runtime.GOMAXPROCS(0)
+	if workerCount > 8 {
+		workerCount = 8
+	}
+	if workerCount > len(files) {
+		workerCount = len(files)
+	}
+	if workerCount < 1 {
+		workerCount = 1
+	}
+
+	outcomes := make([]parseOutcome, len(files))
+	jobs := make(chan int)
+	events := make(chan int, workerCount*2)
+	var workers sync.WaitGroup
+
+	for worker := 0; worker < workerCount; worker++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			parser := sitter.NewParser()
+			defer parser.Close()
+			currentGrammar := ""
+			for index := range jobs {
+				if ctx.Err() != nil {
+					outcomes[index] = parseOutcome{err: ctx.Err()}
+					events <- index
+					continue
+				}
+				outcomes[index] = parseFile(ctx, parser, &currentGrammar, files[index])
+				events <- index
+			}
+		}()
+	}
+
+	go func() {
+		for index := range files {
+			jobs <- index
+		}
+		close(jobs)
+	}()
+	go func() {
+		workers.Wait()
+		close(events)
+	}()
+
 	lastProgress := time.Now()
-	if progress != nil && len(files) > 0 {
+	if progress != nil {
 		progress(Progress{
 			Phase:        "parsing",
 			FilesTotal:   len(files),
-			FilesSkipped: parseSkipped,
+			FilesSkipped: 0,
 			CurrentFile:  files[0].rel,
 		})
 	}
-	for i, file := range files {
-		if err := parseOne(file); err != nil {
-			return nil, parseSkipped, err
+
+	done := 0
+	parsedCount := 0
+	skippedCount := 0
+	for index := range events {
+		done++
+		outcome := outcomes[index]
+		if outcome.parsed {
+			parsedCount++
 		}
-		if progress != nil && (i == len(files)-1 || time.Since(lastProgress) >= 100*time.Millisecond) {
+		if outcome.skipped {
+			skippedCount++
+		}
+		if progress != nil && (done == len(files) || time.Since(lastProgress) >= 100*time.Millisecond) {
 			progress(Progress{
 				Phase:        "parsing",
 				FilesTotal:   len(files),
-				FilesDone:    i + 1,
-				FilesParsed:  result.FilesParsed,
-				FilesSkipped: parseSkipped,
-				CurrentFile:  file.rel,
+				FilesDone:    done,
+				FilesParsed:  parsedCount,
+				FilesSkipped: skippedCount,
+				CurrentFile:  files[index].rel,
 			})
 			lastProgress = time.Now()
 		}
 	}
 
+	for _, outcome := range outcomes {
+		if outcome.err != nil {
+			return nil, skippedCount, outcome.err
+		}
+	}
+
+	languages := make(map[string]*LanguageStats)
+	parsedFiles := make([]*parsedFile, 0, parsedCount)
+	for _, outcome := range outcomes {
+		if !outcome.parsed {
+			continue
+		}
+		result.FilesParsed++
+		result.TotalLines += outcome.lines
+		result.TotalBytes += outcome.bytes
+		result.TotalNodes += outcome.nodes
+		result.ErrorNodes += outcome.errors
+
+		stats := languages[outcome.stats.ID]
+		if stats == nil {
+			stats = &LanguageStats{ID: outcome.stats.ID, Name: outcome.stats.Name}
+			languages[outcome.stats.ID] = stats
+		}
+		stats.Files += outcome.stats.Files
+		stats.Lines += outcome.stats.Lines
+		stats.Bytes += outcome.stats.Bytes
+		stats.Nodes += outcome.stats.Nodes
+		stats.ErrorNodes += outcome.stats.ErrorNodes
+
+		result.Files = append(result.Files, FileStats{
+			Path:       outcome.file.path,
+			Language:   outcome.file.languageName,
+			Lines:      outcome.lines,
+			Bytes:      outcome.bytes,
+			Nodes:      outcome.nodes,
+			ErrorNodes: outcome.errors,
+		})
+		parsedFiles = append(parsedFiles, outcome.file)
+	}
+
+	result.FilesSkipped += skippedCount
 	for _, stats := range languages {
 		result.Languages = append(result.Languages, *stats)
 	}
-	return parsedFiles, parseSkipped, nil
+	return parsedFiles, skippedCount, nil
 }
 
 func parseSource(ctx context.Context, parser *sitter.Parser, src []byte) *sitter.Tree {
@@ -529,6 +691,23 @@ func isTemplatePath(path string) bool {
 // format strings).
 func isTemplateContent(data []byte) bool {
 	return bytes.Contains(data, []byte("{%")) && bytes.Contains(data, []byte("%}"))
+}
+
+// Fixture files often contain intentionally invalid code used to exercise a
+// parser. They are skipped only when they actually produce parse errors.
+func isFixturePath(path string) bool {
+	parts := strings.Split(strings.ToLower(filepath.ToSlash(path)), "/")
+	for index, part := range parts {
+		if part == "testdata" || part == "fixtures" {
+			return true
+		}
+		if (part == "test" || part == "tests") &&
+			index+1 < len(parts) &&
+			(parts[index+1] == "data" || parts[index+1] == "fixtures") {
+			return true
+		}
+	}
+	return false
 }
 
 func isBinary(data []byte) bool {

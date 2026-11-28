@@ -49,7 +49,7 @@ func main() {
 	loadDotEnv()
 	addr := os.Getenv("ADDR")
 	if addr == "" {
-		addr = ":8888"
+		addr = "127.0.0.1:8888"
 	}
 
 	handler, _ := server.New()
@@ -74,7 +74,11 @@ func main() {
 		}
 	}()
 
-	log.Printf("MamMUT API listening on %s (docs: http://localhost%s/docs)", addr, addr)
+	docsAddr := addr
+	if strings.HasPrefix(addr, ":") {
+		docsAddr = "localhost" + addr
+	}
+	log.Printf("MamMUT API listening on %s (docs: http://%s/docs)", addr, docsAddr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

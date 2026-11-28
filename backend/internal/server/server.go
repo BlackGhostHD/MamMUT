@@ -100,6 +100,12 @@ func New() (http.Handler, huma.API) {
 }
 
 func reviewAnalysis(ctx context.Context, in *reviewInput) (*reviewOutput, error) {
+	select {
+	case analysisGate <- struct{}{}:
+		defer func() { <-analysisGate }()
+	default:
+		return nil, huma.Error429TooManyRequests("too many analyses are already running")
+	}
 	review := ainamer.Review(ctx, in.Body)
 	if !review.Available {
 		return nil, huma.Error503ServiceUnavailable(review.Error)
@@ -108,6 +114,13 @@ func reviewAnalysis(ctx context.Context, in *reviewInput) (*reviewOutput, error)
 }
 
 func analyzeRepository(ctx context.Context, in *analyzeInput) (*analyzeOutput, error) {
+	select {
+	case analysisGate <- struct{}{}:
+		defer func() { <-analysisGate }()
+	default:
+		return nil, huma.Error429TooManyRequests("too many analyses are already running")
+	}
+
 	analyzeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
@@ -128,7 +141,7 @@ func analyzeRepository(ctx context.Context, in *analyzeInput) (*analyzeOutput, e
 		case errors.Is(err, context.Canceled):
 			return nil, huma.Error408RequestTimeout("repository analysis was canceled")
 		default:
-			return nil, huma.Error500InternalServerError("repository analysis failed", err)
+			return nil, huma.Error500InternalServerError("repository analysis failed")
 		}
 	}
 

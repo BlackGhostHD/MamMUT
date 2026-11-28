@@ -83,7 +83,7 @@ func (m *memeCache) get(ctx context.Context, _ *struct{}) (*memeOutput, error) {
 
 	query := url.Values{}
 	query.Set("api_key", key)
-	query.Set("limit", "10")
+	query.Set("limit", "100")
 	query.Set("rating", "pg-13")
 	query.Set("lang", "en")
 
@@ -101,7 +101,7 @@ func (m *memeCache) get(ctx context.Context, _ *struct{}) (*memeOutput, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return m.fallback(fmt.Sprintf("Giphy returned %s", resp.Status)), nil
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return m.fallback("Giphy response could not be read"), nil
 	}

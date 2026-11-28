@@ -27,3 +27,21 @@ func TestTemplateContent(t *testing.T) {
 		t.Fatal("bare Rust format braces are not a template")
 	}
 }
+
+func TestFixturePaths(t *testing.T) {
+	for _, path := range []string{
+		"tests/data/c.c",
+		"testdata/invalid.go",
+		"fixtures/broken.ts",
+		"pkg/test/fixtures/nope.rs",
+	} {
+		if !isFixturePath(path) {
+			t.Fatalf("expected fixture path: %s", path)
+		}
+	}
+	for _, path := range []string{"src/main.rs", "internal/analyzer/analyzer.go", "tests/helpers.go"} {
+		if isFixturePath(path) {
+			t.Fatalf("unexpected fixture path: %s", path)
+		}
+	}
+}

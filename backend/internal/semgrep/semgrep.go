@@ -113,7 +113,13 @@ func Run(ctx context.Context, root string) Report {
 	)
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "SEMGREP_SEND_METRICS=off")
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + os.Getenv("HOME"),
+		"TMPDIR=" + os.Getenv("TMPDIR"),
+		"LANG=" + os.Getenv("LANG"),
+		"SEMGREP_SEND_METRICS=off",
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -198,7 +204,7 @@ func command() (string, []string, error) {
 
 func normalizeRuleID(id string) string {
 	if index := strings.LastIndex(id, "mammut-"); index >= 0 {
-		return id[index:]
+		return "MamMUT-" + id[index+len("mammut-"):]
 	}
 	return id
 }

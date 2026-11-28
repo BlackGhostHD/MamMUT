@@ -7,7 +7,7 @@ tree-sitter community grammars, and returns aggregate and per-file statistics.
 ## Run
 
 ```sh
-go run .            # listens on :8888; override with ADDR=:9000
+go run .            # listens on 127.0.0.1:8888; override with ADDR=:9000
 go run ./cmd/genspec -out ../frontend/openapi.json
 ```
 
@@ -70,6 +70,15 @@ Invalid or non-public URLs return 400, clone failures 422, timeouts 504.
 Go, JavaScript, TypeScript, TSX, Python, Rust, Java, C, C++, C#, Ruby, PHP, and
 Bash, from the official `tree-sitter/tree-sitter-*` grammar modules.
 
+## Parsing
+
+Supported files are parsed in parallel by a bounded worker pool with a parser per
+worker. Template sources (`*.tera.rs`, Jinja, Handlebars, and Tera block-tag
+content) are skipped instead of counted as syntax errors. Files under
+`testdata`, `fixtures`, or `tests/data` are skipped only when their parse produces
+ERROR/MISSING nodes, so intentionally invalid parser fixtures do not poison the
+report.
+
 ## History and hotspots
 
 The clone keeps the default branch's commit history since `2024-01-01` with
@@ -101,7 +110,7 @@ action on a completed report.
 
 ## Progress memes
 
-`GET /api/memes` returns the first ten trending Giphy GIFs. `GIPHY_API_KEY`
+`GET /api/memes` returns up to 100 trending Giphy GIFs. `GIPHY_API_KEY`
 overrides the public key used by Giphy's own web client; network failures fall
 back to a curated Giphy coding pack. The original text memes are always the
 progress caption.
@@ -118,15 +127,17 @@ the response; `lint.total` and `lint.rules` retain full counts. The job exposes 
 ## Safety
 
 - HTTPS/HTTP URLs only; the host is resolved and private, loopback, link-local,
-  and carrier-grade-NAT addresses are rejected.
+  and carrier-grade-NAT addresses are rejected. The resolved public address is
+  pinned with `http.curloptResolve`, redirects are disabled, and only the
+  `http`/`https` protocols are allowed.
 - Partial clone with history since `2024-01-01`
   (`--filter=blob:none --shallow-since=2024-01-01`), 5 minute clone timeout,
   prompts and LFS downloads disabled. The temporary clone is always removed.
-- No file-count or file-size caps: every supported file is parsed. The per-file
-  response is capped at the 200 largest files, and the rendered graph at 300
-  connected files / 2,000 edges, to keep the UI responsive.
+- Source candidates are capped at 20,000 files / 512 MiB, with a 16 MiB
+  per-file limit. The response lists the 200 largest files and renders at most
+  300 connected files / 2,000 edges.
 - Hidden directories, `node_modules`, `vendor`, `dist`, `build`, `target`, and
   `third_party` are skipped. Binaries and unsupported extensions count as
   skipped, not parsed.
-- The async job endpoint has no overall deadline; the synchronous endpoint keeps
-  a 2 minute request timeout. At most two analyses run at once.
+- Every async job has a 15 minute deadline; the synchronous endpoint keeps a
+  2 minute request timeout. Analyses and AI reviews share one two-slot gate.
