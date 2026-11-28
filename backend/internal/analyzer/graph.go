@@ -624,7 +624,7 @@ func representative(files []*parsedFile) []*parsedFile {
 		return nil
 	}
 	var best *parsedFile
-	bestScore := -1
+	bestScore := -1 << 30
 	for _, file := range files {
 		base := path.Base(file.path)
 		score := -strings.Count(file.path, "/")
