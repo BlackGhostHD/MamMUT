@@ -7,10 +7,15 @@ dependency graph.
 
 The graph renders with Cytoscape (lazy-loaded), using a force layout. Node size
 grows with import connections; color marks a Louvain community detected from the
-import topology. Community labels are directory-derived for readability. The
-legend shows community size and cohesion; the node panel shows in/out degrees
-and instability (`out / total`). Isolated files (no resolved imports) are
-omitted and reported below the graph.
+import topology. Community labels are directory-derived for readability. Language
+chips filter the graph to a subset of languages and recompute displayed degrees,
+cohesion, and modularity. The legend shows community size and cohesion; the node
+panel shows in/out degrees and instability (`out / total`). Isolated files (no
+resolved imports) are omitted and reported below the graph.
+
+The per-file table shows the 200 largest files. The rendered graph is capped at
+300 connected files and 2,000 edges, with a notice when capped; parsing and
+language stats remain complete.
 
 Analysis runs through the async job API: the UI starts a job, polls state every
 400 ms, and shows cloning/scanning/parsing phases with a progress bar and the

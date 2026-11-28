@@ -21,23 +21,25 @@ import (
 
 const (
 	maxCloneDuration = 90 * time.Second
+	maxFileDetails   = 200
 )
 
 // Result is the summary returned to API clients.
 type Result struct {
-	RepoURL      string          `json:"repo_url" doc:"Repository that was analyzed"`
-	Commit       string          `json:"commit" doc:"Commit SHA that was checked out"`
-	FilesVisited int             `json:"files_visited" doc:"Regular files encountered while walking the repository"`
-	FilesParsed  int             `json:"files_parsed" doc:"Files parsed with tree-sitter"`
-	FilesSkipped int             `json:"files_skipped" doc:"Files skipped because of their extension or content"`
-	TotalLines   int64           `json:"total_lines" doc:"Lines in parsed source files"`
-	TotalBytes   int64           `json:"total_bytes" doc:"Bytes in parsed source files"`
-	TotalNodes   int64           `json:"total_nodes" doc:"Tree-sitter nodes across parsed files"`
-	ErrorNodes   int64           `json:"error_nodes" doc:"Tree-sitter ERROR or MISSING nodes across parsed files"`
-	Languages    []LanguageStats `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
-	Files        []FileStats     `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
-	Graph        Graph           `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
-	DurationMS   int64           `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
+	RepoURL           string          `json:"repo_url" doc:"Repository that was analyzed"`
+	Commit            string          `json:"commit" doc:"Commit SHA that was checked out"`
+	FilesVisited      int             `json:"files_visited" doc:"Regular files encountered while walking the repository"`
+	FilesParsed       int             `json:"files_parsed" doc:"Files parsed with tree-sitter"`
+	FilesSkipped      int             `json:"files_skipped" doc:"Files skipped because of their extension or content"`
+	TotalLines        int64           `json:"total_lines" doc:"Lines in parsed source files"`
+	TotalBytes        int64           `json:"total_bytes" doc:"Bytes in parsed source files"`
+	TotalNodes        int64           `json:"total_nodes" doc:"Tree-sitter nodes across parsed files"`
+	ErrorNodes        int64           `json:"error_nodes" doc:"Tree-sitter ERROR or MISSING nodes across parsed files"`
+	Languages         []LanguageStats `json:"languages" nullable:"false" doc:"Per-language totals, sorted by lines"`
+	Files             []FileStats     `json:"files" nullable:"false" doc:"Largest parsed files by node count"`
+	FileListTruncated bool            `json:"file_list_truncated" doc:"Whether the per-file list was capped at 200 rows"`
+	Graph             Graph           `json:"graph" nullable:"false" doc:"File-level import graph with Louvain communities and coupling metrics"`
+	DurationMS        int64           `json:"duration_ms" doc:"Time spent cloning and parsing, in milliseconds"`
 }
 
 // LanguageStats aggregates parse results for one grammar.
@@ -163,6 +165,10 @@ func AnalyzeWithProgress(ctx context.Context, repoURL string, progress ProgressF
 		}
 		return result.Files[i].Nodes > result.Files[j].Nodes
 	})
+	if len(result.Files) > maxFileDetails {
+		result.Files = result.Files[:maxFileDetails]
+		result.FileListTruncated = true
+	}
 	result.DurationMS = time.Since(start).Milliseconds()
 	return result, nil
 }

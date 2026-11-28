@@ -288,10 +288,19 @@
             },
             "type": "array"
           },
+          "total_edges": {
+            "description": "Resolved edges before graph capping",
+            "format": "int64",
+            "type": "integer"
+          },
           "total_nodes": {
             "description": "Parsed files",
             "format": "int64",
             "type": "integer"
+          },
+          "truncated": {
+            "description": "Whether the graph was capped for rendering",
+            "type": "boolean"
           }
         },
         "required": [
@@ -299,8 +308,10 @@
           "edges",
           "communities",
           "modularity",
+          "truncated",
           "total_nodes",
-          "isolated_nodes"
+          "isolated_nodes",
+          "total_edges"
         ],
         "type": "object"
       },
@@ -511,6 +522,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "file_list_truncated": {
+            "description": "Whether the per-file list was capped at 200 rows",
+            "type": "boolean"
+          },
           "files": {
             "description": "Largest parsed files by node count",
             "items": {
@@ -576,6 +591,7 @@
           "error_nodes",
           "languages",
           "files",
+          "file_list_truncated",
           "graph",
           "duration_ms"
         ],

@@ -146,6 +146,9 @@ function shortCommit(commit: string): string {
             </tbody>
           </table>
         </div>
+        <p v-if="props.result.file_list_truncated" class="hint">
+          Showing the 200 largest files.
+        </p>
       </div>
     </template>
   </section>

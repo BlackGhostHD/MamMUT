@@ -215,9 +215,16 @@ export interface components {
             nodes: components["schemas"]["GraphNode"][];
             /**
              * Format: int64
+             * @description Resolved edges before graph capping
+             */
+            total_edges: number;
+            /**
+             * Format: int64
              * @description Parsed files
              */
             total_nodes: number;
+            /** @description Whether the graph was capped for rendering */
+            truncated: boolean;
         };
         GraphEdge: {
             /** @description import, require, include, use, source, ... */
@@ -317,6 +324,8 @@ export interface components {
              * @description Tree-sitter ERROR or MISSING nodes across parsed files
              */
             error_nodes: number;
+            /** @description Whether the per-file list was capped at 200 rows */
+            file_list_truncated: boolean;
             /** @description Largest parsed files by node count */
             files: components["schemas"]["FileStats"][];
             /**

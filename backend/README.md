@@ -24,8 +24,9 @@ Requires a C toolchain because the tree-sitter bindings use cgo, plus `git`.
 { "repo_url": "https://github.com/tree-sitter/tree-sitter-go" }
 ```
 
-Returns totals, duration, per-language rows, every parsed file, and a file-level
-dependency graph. Each graph node has lines, bytes, AST nodes, and in/out/degree
+Returns totals, duration, per-language rows, the 200 largest parsed files, and a
+file-level dependency graph. `file_list_truncated` reports when the per-file
+list is capped. Each graph node has lines, bytes, AST nodes, and in/out/degree
 counts; edges point from importer to imported file.
 
 For progress, use the async API:
@@ -51,8 +52,10 @@ directory-based. Files with no resolved imports are omitted and counted in
 Edges are extracted from imports/includes/requires/uses in the parsed AST and
 resolved against the repository's files. Go package imports, Java wildcard
 imports, and C# namespace imports are collapsed to one representative file per
-package/namespace so a package import does not fan out into every file. All
-connected nodes and edges are returned; there is no graph size cap.
+package/namespace so a package import does not fan out into every file. The
+rendered graph is capped at 300 connected files (highest degree first) and 2,000
+edges; `truncated`, `total_edges`, `total_nodes`, and `isolated_nodes` report the
+reduction. Parsing and language stats remain complete.
 
 Invalid or non-public URLs return 400, clone failures 422, timeouts 504.
 
@@ -67,8 +70,9 @@ Bash, from the official `tree-sitter/tree-sitter-*` grammar modules.
   and carrier-grade-NAT addresses are rejected.
 - Shallow clone (`--depth 1`), 90 second clone timeout, prompts and LFS downloads
   disabled. The temporary clone is always removed.
-- No file-count, file-size, per-file-result, or graph-size caps: every supported
-  file is parsed and returned.
+- No file-count or file-size caps: every supported file is parsed. The per-file
+  response is capped at the 200 largest files, and the rendered graph at 300
+  connected files / 2,000 edges, to keep the UI responsive.
 - Hidden directories, `node_modules`, `vendor`, `dist`, `build`, `target`, and
   `third_party` are skipped. Binaries and unsupported extensions count as
   skipped, not parsed.

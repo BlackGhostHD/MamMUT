@@ -15,6 +15,8 @@ import (
 
 const (
 	louvainResolution = 1.0
+	maxGraphNodes     = 300
+	maxGraphEdges     = 2000
 )
 
 type parsedFile struct {
@@ -36,8 +38,10 @@ type Graph struct {
 	Edges         []GraphEdge `json:"edges" nullable:"false" doc:"Resolved import edges"`
 	Communities   []Community `json:"communities" nullable:"false" doc:"Louvain communities, largest first"`
 	Modularity    float64     `json:"modularity" doc:"Modularity Q of the detected communities"`
+	Truncated     bool        `json:"truncated" doc:"Whether the graph was capped for rendering"`
 	TotalNodes    int         `json:"total_nodes" doc:"Parsed files"`
 	IsolatedNodes int         `json:"isolated_nodes" doc:"Parsed files with no resolved import edges, omitted from the graph"`
+	TotalEdges    int         `json:"total_edges" doc:"Resolved edges before graph capping"`
 }
 
 // GraphNode is one parsed file in the dependency graph.
@@ -123,6 +127,7 @@ func buildGraph(root string, files []*parsedFile) Graph {
 	for _, edge := range edgeMap {
 		allEdges = append(allEdges, *edge)
 	}
+	graph.TotalEdges = len(allEdges)
 
 	degree := make(map[string]int)
 	for _, edge := range allEdges {
@@ -151,7 +156,34 @@ func buildGraph(root string, files []*parsedFile) Graph {
 		return ordered[i].degree > ordered[j].degree
 	})
 
-	displayEdges := allEdges
+	truncated := len(ordered) > maxGraphNodes
+	if truncated {
+		ordered = ordered[:maxGraphNodes]
+	}
+	selected := make(map[string]bool, len(ordered))
+	for _, candidate := range ordered {
+		selected[candidate.file.path] = true
+	}
+
+	displayEdges := make([]GraphEdge, 0, len(allEdges))
+	for _, edge := range allEdges {
+		if selected[edge.Source] && selected[edge.Target] {
+			displayEdges = append(displayEdges, edge)
+		}
+	}
+	if len(displayEdges) > maxGraphEdges {
+		sort.Slice(displayEdges, func(i, j int) bool {
+			if displayEdges[i].Weight == displayEdges[j].Weight {
+				if displayEdges[i].Source == displayEdges[j].Source {
+					return displayEdges[i].Target < displayEdges[j].Target
+				}
+				return displayEdges[i].Source < displayEdges[j].Source
+			}
+			return displayEdges[i].Weight > displayEdges[j].Weight
+		})
+		displayEdges = displayEdges[:maxGraphEdges]
+		truncated = true
+	}
 
 	inDegree := make(map[string]int)
 	outDegree := make(map[string]int)
@@ -201,6 +233,7 @@ func buildGraph(root string, files []*parsedFile) Graph {
 	graph.Edges = displayEdges
 	graph.Communities = communities
 	graph.Modularity = modularity
+	graph.Truncated = truncated
 	return graph
 }
 
