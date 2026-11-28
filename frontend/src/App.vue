@@ -442,7 +442,7 @@ async function startDemo(slug: string) {
   try {
     const response = await fetch(demoDataURL(slug), { cache: 'no-cache' })
     if (!response.ok) throw new Error(`Cached ${selected.label} demo was not found.`)
-    const data = (await response.json()) as {
+    const data = JSON.parse(await response.text()) as {
       analysis?: AnalyzeResult
       review?: AIReview | null
     }
