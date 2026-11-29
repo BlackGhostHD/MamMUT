@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { AnalyzeResult } from '../api/client'
 import { sourceUrl } from '../source'
+import { isRankableFinding, isSuppressedPath } from '../quality'
 
 const props = defineProps<{
   result: AnalyzeResult
@@ -167,13 +168,8 @@ function isMaterialCommunity(community: Community): boolean {
 
 type ArchLayer = 'presentation' | 'application' | 'domain' | 'infrastructure' | 'crosscutting'
 
-function isTestLikePath(path: string): boolean {
-  return /(^|\/)(__tests__|__mocks__|tests?|specs?|fixtures?)(\/|$)/i.test(path) ||
-    /(_test\.go$|\.test\.|\.spec\.)/i.test(path)
-}
-
 function architectureLayer(path: string): ArchLayer | null {
-  if (isTestLikePath(path)) return null
+  if (isSuppressedPath(path)) return null
   const words = path.toLowerCase().split('/')
   const rules: Array<[ArchLayer, RegExp]> = [
     ['infrastructure', /^(infra|infrastructure|persistence|db|database|orm|storage|migrations?)$/],
@@ -338,6 +334,7 @@ const allCandidates = computed<QualityItem[]>(() => {
     const severity = severityOf(finding.severity)
     const ruleId = finding.rule_id.toLowerCase()
     if (severity === 'info' || /(todo|console|print|loose-equality)/.test(ruleId)) continue
+    if (!isRankableFinding(finding)) continue
     const ruleCount = lintRuleCounts.value.get(finding.rule_id) ?? 1
     const line = finding.start_line > 0 ? finding.start_line : 1
     items.push({
@@ -362,7 +359,7 @@ const allCandidates = computed<QualityItem[]>(() => {
   // Hotspots: commit volume, churn, and an emerging after > before trend.
   if (props.result.history.available) {
     for (const hotspot of props.result.history.hotspots) {
-      if (!isMaterialHotspot(hotspot)) continue
+      if (!isMaterialHotspot(hotspot) || isSuppressedPath(hotspot.path)) continue
       const trend = hotspotTrend(hotspot)
       const severity: Severity = trend === 'emerging' || hotspot.commits >= 10 ? 'warning' : 'info'
       const trendBoost =
@@ -410,7 +407,8 @@ const allCandidates = computed<QualityItem[]>(() => {
 
   // Import cycles: strongly connected groups are architecture violations.
   for (const [index, cycle] of (props.result.graph.cycles ?? []).entries()) {
-    const first = cycle.files[0]
+    const rankableFiles = cycle.files.filter((file) => !isSuppressedPath(file))
+    const first = rankableFiles[0]
     if (!first) continue
     items.push({
       id: `cycle:${index}:${first}`,
@@ -427,6 +425,7 @@ const allCandidates = computed<QualityItem[]>(() => {
   // Architecture: dependency-direction violations get headline priority over
   // broad lint noise. The graph supplies the exact file paths.
   const layerEdges = (props.result.graph.edges ?? []).flatMap((edge) => {
+    if (isSuppressedPath(edge.source) || isSuppressedPath(edge.target)) return []
     const from = architectureLayer(edge.source)
     const to = architectureLayer(edge.target)
     return from && to ? [{ ...edge, from, to }] : []
@@ -785,6 +784,11 @@ function exportMarkdown() {
       Showing the top {{ fixFirst.length }} ranked signals from
       {{ formatNumber(allCandidates.length) }}. Export Markdown includes the broader
       hotspot and community evidence.
+    </p>
+    <p class="quality-footnote">
+      Generated, vendored, example, and test paths are excluded from this ranking;
+      intentional eval calls in wrappers, shells, and script engines are suppressed.
+      They remain visible in Code smells.
     </p>
   </section>
 </template>
