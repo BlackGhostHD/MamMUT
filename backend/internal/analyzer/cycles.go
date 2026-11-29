@@ -98,8 +98,14 @@ func detectCycles(nodes []GraphNode, edges []GraphEdge, maxCycles int) []ImportC
 		return cycles[i].Files[0] < cycles[j].Files[0]
 	})
 
+	return capCycles(cycles, maxCycles)
+}
+
+// capCycles limits an already sorted cycle list. A non-positive limit keeps
+// every cycle.
+func capCycles(cycles []ImportCycle, maxCycles int) []ImportCycle {
 	if maxCycles > 0 && len(cycles) > maxCycles {
-		cycles = cycles[:maxCycles]
+		return cycles[:maxCycles]
 	}
 	return cycles
 }

@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,5 +54,44 @@ public class Post { Main main; }
 		if node.Language != "Java" {
 			t.Fatalf("node %s language = %q, want Java", node.ID, node.Language)
 		}
+	}
+}
+
+func TestBuildGraphKeepsFullCommunitiesAndCycles(t *testing.T) {
+	const fileCount = maxGraphNodes + 5
+	files := make([]*parsedFile, 0, fileCount)
+	for i := range fileCount {
+		next := (i + 1) % fileCount
+		files = append(files, &parsedFile{
+			path:         fmt.Sprintf("src/f%d.js", i),
+			languageID:   "javascript",
+			languageName: "JavaScript",
+			imports:      []importRef{{Kind: "import", Spec: fmt.Sprintf("./f%d", next)}},
+		})
+	}
+
+	graph := buildGraph(t.TempDir(), files)
+
+	if len(graph.Nodes) != maxGraphNodes {
+		t.Fatalf("rendered nodes = %d, want %d", len(graph.Nodes), maxGraphNodes)
+	}
+	if graph.TotalNodes != fileCount {
+		t.Fatalf("total nodes = %d, want %d", graph.TotalNodes, fileCount)
+	}
+	var communityFiles int
+	for _, community := range graph.Communities {
+		communityFiles += community.Size
+		if community.ExamplePath == "" {
+			t.Fatalf("community %d has no example path", community.ID)
+		}
+	}
+	if communityFiles != fileCount {
+		t.Fatalf("community files = %d, want %d (analysis must not use the 300-node render cap)", communityFiles, fileCount)
+	}
+	if graph.TotalCycles != 1 {
+		t.Fatalf("total cycles = %d, want 1", graph.TotalCycles)
+	}
+	if len(graph.Cycles) != 1 || graph.Cycles[0].Size != fileCount {
+		t.Fatalf("cycles = %#v, want one %d-file cycle", graph.Cycles, fileCount)
 	}
 }

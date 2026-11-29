@@ -182,6 +182,10 @@
             "format": "double",
             "type": "number"
           },
+          "example_path": {
+            "description": "Representative file path in the community",
+            "type": "string"
+          },
           "external_edges": {
             "description": "Edges crossing this community boundary",
             "format": "int64",
@@ -381,21 +385,21 @@
         "additionalProperties": false,
         "properties": {
           "communities": {
-            "description": "Louvain communities, largest first",
+            "description": "Louvain communities over the full import graph, largest first",
             "items": {
               "$ref": "#/components/schemas/Community"
             },
             "type": "array"
           },
           "cycles": {
-            "description": "Strongly connected import cycles",
+            "description": "Largest strongly connected import cycles from the full graph",
             "items": {
               "$ref": "#/components/schemas/ImportCycle"
             },
             "type": "array"
           },
           "edges": {
-            "description": "Resolved import edges",
+            "description": "Rendered import edges",
             "items": {
               "$ref": "#/components/schemas/GraphEdge"
             },
@@ -407,7 +411,7 @@
             "type": "integer"
           },
           "modularity": {
-            "description": "Modularity Q of the detected communities",
+            "description": "Modularity Q over the full import graph",
             "format": "double",
             "type": "number"
           },
@@ -420,14 +424,19 @@
             "type": "string"
           },
           "nodes": {
-            "description": "Graph nodes, largest degree first",
+            "description": "Rendered graph nodes, largest degree first",
             "items": {
               "$ref": "#/components/schemas/GraphNode"
             },
             "type": "array"
           },
+          "total_cycles": {
+            "description": "Strongly connected groups before the cycle-list cap",
+            "format": "int64",
+            "type": "integer"
+          },
           "total_edges": {
-            "description": "Resolved edges before graph capping",
+            "description": "Resolved edges before rendering cap",
             "format": "int64",
             "type": "integer"
           },
@@ -437,7 +446,7 @@
             "type": "integer"
           },
           "truncated": {
-            "description": "Whether the graph was capped for rendering",
+            "description": "Whether the rendered graph was capped",
             "type": "boolean"
           }
         },
@@ -451,6 +460,7 @@
           "total_nodes",
           "isolated_nodes",
           "total_edges",
+          "total_cycles",
           "naming_source"
         ],
         "type": "object"

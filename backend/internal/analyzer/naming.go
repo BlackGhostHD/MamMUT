@@ -14,9 +14,18 @@ func nameCommunities(ctx context.Context, graph *Graph) {
 
 	paths := make(map[int][]string, len(graph.Communities))
 	symbols := make(map[int][]string, len(graph.Communities))
-	for _, node := range graph.Nodes {
-		paths[node.Community] = append(paths[node.Community], node.Path)
-		symbols[node.Community] = append(symbols[node.Community], node.Symbols...)
+	members := graph.communityMembers
+	if len(members) == 0 {
+		members = make(map[int][]GraphNode, len(graph.Communities))
+		for _, node := range graph.Nodes {
+			members[node.Community] = append(members[node.Community], node)
+		}
+	}
+	for community, nodes := range members {
+		for _, node := range nodes {
+			paths[community] = append(paths[community], node.Path)
+			symbols[community] = append(symbols[community], node.Symbols...)
+		}
 	}
 
 	clusters := make([]ainamer.Cluster, 0, len(graph.Communities))

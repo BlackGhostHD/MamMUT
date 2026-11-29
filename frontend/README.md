@@ -29,7 +29,9 @@ History comes from the repository's past commits: total commits/date range,
 recent commits, before/after `2025-03-01` period totals, churn hotspots, and
 co-change pairs ("changes together"). The per-file table shows the 200 largest
 files; the rendered graph is capped at 300 connected files and 2,000 edges, with
-a notice when capped. Parsing and language stats remain complete.
+a notice when capped. Communities, coupling, modularity, and cycles are computed
+on the full import graph; only rendering is capped. Parsing and language stats
+remain complete.
 
 Semgrep findings render in a Code smells table with severity, rule, location, and
 message, plus per-rule counts. If Semgrep is unavailable, the section reports the

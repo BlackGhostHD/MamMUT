@@ -299,6 +299,10 @@ const communityRepresentatives = computed(() => {
   return new Map([...best].map(([id, node]) => [id, node.path]))
 })
 
+function communityPath(community: Community): string | undefined {
+  return community.example_path || communityRepresentatives.value.get(community.id)
+}
+
 function worstParseFile(language?: string): { path: string; errorNodes: number } | null {
   let worst: { path: string; errorNodes: number } | null = null
   const candidates = [
@@ -399,8 +403,8 @@ const allCandidates = computed<QualityItem[]>(() => {
       score: scoreWith(severity, subscore),
       title: community.label || `Community ${community.id}`,
       evidence: `${formatNumber(community.size)} files · ${formatNumber(community.internal_edges)} internal / ${formatNumber(community.external_edges)} external edges · cohesion ${community.cohesion.toFixed(2)}`,
-      path: communityRepresentatives.value.get(community.id),
-      location: communityRepresentatives.value.get(community.id),
+      path: communityPath(community),
+      location: communityPath(community),
     })
   }
 
@@ -462,7 +466,7 @@ const allCandidates = computed<QualityItem[]>(() => {
   )
   if (weakCommunities.length > 0) {
     const top = [...weakCommunities].sort((a, b) => b.external_edges - a.external_edges)[0]
-    const representative = communityRepresentatives.value.get(top.id)
+    const representative = communityPath(top)
     items.push({
       id: 'architecture:weak-seams',
       category: 'architecture',

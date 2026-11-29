@@ -16,7 +16,9 @@ open the app and click **Artemis demo**.
 ## What the judge sees
 
 1. Repository → shallow clone → tree-sitter parse → import graph.
-2. Louvain communities, cycles, coupling, hotspots, co-change, Semgrep.
+2. Louvain communities, cycles, coupling, hotspots, co-change, Semgrep. Communities,
+   cohesion, modularity, and cycles use the full import graph; Cytoscape renders
+   300 connected files / 2,000 edges.
 3. Spring/community map with topology, file focus, community focus and search.
 4. **Fix first** architecture-first ranking with source links and graph actions.
 5. **Architecture read**: layers, shapes, pattern signals, structural risks.
@@ -45,7 +47,7 @@ functional with heuristic names and no LLM review.
 ## Limits
 
 - Parsed candidates: 20,000 files / 512 MiB; 16 MiB per file.
-- Rendered graph: 300 connected files / 2,000 edges.
+- Rendered graph: 300 connected files / 2,000 edges; structural analysis uses the full graph.
 - Clone timeout 5 minutes; async job deadline 15 minutes.
 - Architecture read is path/import heuristics, not proof of design intent.
 - Test/generated source parser errors are not scored; authored-source errors remain.

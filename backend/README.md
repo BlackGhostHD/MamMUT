@@ -45,12 +45,14 @@ snapshot endpoint, sends a heartbeat comment every 15 seconds, and closes after
 `files_skipped` in progress is parse-phase skips. The completed `result` is the
 same object as the synchronous endpoint.
 
-The graph is partitioned with Louvain modularity optimization over the import
-topology (deterministic seed). `modularity` reports Q; each community includes
-its size, internal/external edge counts, and cohesion
-(`internal / (internal + external)`). Community labels come from the configured
-LLM when available, otherwise from dominant directories. Strongly connected
-import cycles are returned in `graph.cycles`; each file node carries up to 12
+The graph is partitioned with Louvain modularity optimization over the full
+resolved import topology (deterministic seed). `modularity` reports Q; each
+community includes its size, internal/external edge counts, cohesion
+(`internal / (internal + external)`), and a representative `example_path`.
+Community labels come from the configured LLM when available, otherwise from
+dominant directories. Strongly connected import cycles are computed on the full
+graph and returned in `graph.cycles` (largest first, capped at 50);
+`total_cycles` reports the uncapped count. Each file node carries up to 12
 declaration names in `symbols` for naming and inspection. Files with no resolved
 imports are omitted and counted in `isolated_nodes`; node instability is
 `out_degree / degree`.
@@ -58,10 +60,11 @@ imports are omitted and counted in `isolated_nodes`; node instability is
 Edges are extracted from imports/includes/requires/uses in the parsed AST and
 resolved against the repository's files. Go package imports, Java wildcard
 imports, and C# namespace imports are collapsed to one representative file per
-package/namespace so a package import does not fan out into every file. The
-rendered graph is capped at 300 connected files (highest degree first) and 2,000
-edges; `truncated`, `total_edges`, `total_nodes`, and `isolated_nodes` report the
-reduction. Parsing and language stats remain complete.
+package/namespace so a package import does not fan out into every file. Only the
+rendered node/edge sets are capped at 300 connected files (highest degree first)
+and 2,000 edges; communities, coupling, modularity, and cycles always use the
+full graph. `truncated`, `total_edges`, `total_nodes`, and `isolated_nodes`
+report the rendering reduction. Parsing and language stats remain complete.
 
 Invalid or non-public URLs return 400, clone failures 422, timeouts 504.
 

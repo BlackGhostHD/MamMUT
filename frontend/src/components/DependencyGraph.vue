@@ -66,9 +66,10 @@ resetLanguageFilter()
 
 const displayGraph = computed<CodeGraph>(() => {
   const selectedSet = new Set(selectedLanguages.value)
-  if (selectedSet.size === languages.value.length) return props.graph
-
-  const nodes = props.graph.nodes.filter((node) => selectedSet.has(node.language))
+  const allLanguages = selectedSet.size === languages.value.length
+  const nodes = allLanguages
+    ? props.graph.nodes
+    : props.graph.nodes.filter((node) => selectedSet.has(node.language))
   const visible = new Set(nodes.map((node) => node.id))
   const edges = props.graph.edges.filter(
     (edge) => visible.has(edge.source) && visible.has(edge.target),
@@ -1153,7 +1154,10 @@ onBeforeUnmount(() => {
         <div v-if="displayGraph.cycles.length > 0" class="cycle-block">
           <div class="coupling-heading">
             <h3>Import cycles</h3>
-            <span>{{ displayGraph.cycles.length }} strongly connected groups</span>
+            <span>
+              {{ displayGraph.cycles.length }}<template v-if="displayGraph.total_cycles > displayGraph.cycles.length"> of {{ displayGraph.total_cycles }}</template>
+              strongly connected groups
+            </span>
           </div>
           <ul class="cycle-list">
             <li v-for="cycle in displayGraph.cycles" :key="cycle.files.join('|')">
@@ -1163,8 +1167,8 @@ onBeforeUnmount(() => {
           </ul>
         </div>
         <p class="graph-metrics">
-          Modularity Q {{ displayGraph.modularity.toFixed(3) }} · {{ displayGraph.communities.length }} communities ·
-          {{ displayGraph.edges.length }} edges
+          Displayed subgraph · modularity Q {{ displayGraph.modularity.toFixed(3) }} ·
+          {{ displayGraph.communities.length }} communities · {{ displayGraph.edges.length }} edges
         </p>
         <p v-if="displayGraph.naming_error" class="graph-note">
           AI naming is unavailable; showing heuristic community names.
@@ -1178,8 +1182,8 @@ onBeforeUnmount(() => {
         <p v-if="allLanguagesSelected && displayGraph.truncated" class="graph-note">
           Showing {{ displayGraph.nodes.length }} of
           {{ displayGraph.total_nodes - displayGraph.isolated_nodes }} connected files and
-          {{ displayGraph.edges.length }} of {{ displayGraph.total_edges }} edges. The graph is
-          capped for responsiveness; the stats tables are complete.
+          {{ displayGraph.edges.length }} of {{ displayGraph.total_edges }} edges. The rendered graph is
+          capped for responsiveness; communities and cycles are computed on the full import graph.
         </p>
       </div>
     

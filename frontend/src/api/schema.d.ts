@@ -198,6 +198,8 @@ export interface components {
              * @description Internal edges / (internal + external), 0..1
              */
             cohesion: number;
+            /** @description Representative file path in the community */
+            example_path?: string;
             /**
              * Format: int64
              * @description Edges crossing this community boundary
@@ -290,11 +292,11 @@ export interface components {
             start_line: number;
         };
         Graph: {
-            /** @description Louvain communities, largest first */
+            /** @description Louvain communities over the full import graph, largest first */
             communities: components["schemas"]["Community"][];
-            /** @description Strongly connected import cycles */
+            /** @description Largest strongly connected import cycles from the full graph */
             cycles: components["schemas"]["ImportCycle"][];
-            /** @description Resolved import edges */
+            /** @description Rendered import edges */
             edges: components["schemas"]["GraphEdge"][];
             /**
              * Format: int64
@@ -303,18 +305,23 @@ export interface components {
             isolated_nodes: number;
             /**
              * Format: double
-             * @description Modularity Q of the detected communities
+             * @description Modularity Q over the full import graph
              */
             modularity: number;
             /** @description AI naming failure, if configured but unsuccessful */
             naming_error?: string;
             /** @description ai or heuristic */
             naming_source: string;
-            /** @description Graph nodes, largest degree first */
+            /** @description Rendered graph nodes, largest degree first */
             nodes: components["schemas"]["GraphNode"][];
             /**
              * Format: int64
-             * @description Resolved edges before graph capping
+             * @description Strongly connected groups before the cycle-list cap
+             */
+            total_cycles: number;
+            /**
+             * Format: int64
+             * @description Resolved edges before rendering cap
              */
             total_edges: number;
             /**
@@ -322,7 +329,7 @@ export interface components {
              * @description Parsed files
              */
             total_nodes: number;
-            /** @description Whether the graph was capped for rendering */
+            /** @description Whether the rendered graph was capped */
             truncated: boolean;
         };
         GraphEdge: {

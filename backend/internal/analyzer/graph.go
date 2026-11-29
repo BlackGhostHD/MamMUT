@@ -35,17 +35,20 @@ type parsedFile struct {
 
 // Graph is a file-level dependency graph. Edges point from importer to imported file.
 type Graph struct {
-	Nodes         []GraphNode   `json:"nodes" nullable:"false" doc:"Graph nodes, largest degree first"`
-	Edges         []GraphEdge   `json:"edges" nullable:"false" doc:"Resolved import edges"`
-	Cycles        []ImportCycle `json:"cycles" nullable:"false" doc:"Strongly connected import cycles"`
-	Communities   []Community   `json:"communities" nullable:"false" doc:"Louvain communities, largest first"`
-	Modularity    float64       `json:"modularity" doc:"Modularity Q of the detected communities"`
-	Truncated     bool          `json:"truncated" doc:"Whether the graph was capped for rendering"`
+	Nodes         []GraphNode   `json:"nodes" nullable:"false" doc:"Rendered graph nodes, largest degree first"`
+	Edges         []GraphEdge   `json:"edges" nullable:"false" doc:"Rendered import edges"`
+	Cycles        []ImportCycle `json:"cycles" nullable:"false" doc:"Largest strongly connected import cycles from the full graph"`
+	Communities   []Community   `json:"communities" nullable:"false" doc:"Louvain communities over the full import graph, largest first"`
+	Modularity    float64       `json:"modularity" doc:"Modularity Q over the full import graph"`
+	Truncated     bool          `json:"truncated" doc:"Whether the rendered graph was capped"`
 	TotalNodes    int           `json:"total_nodes" doc:"Parsed files"`
 	IsolatedNodes int           `json:"isolated_nodes" doc:"Parsed files with no resolved import edges, omitted from the graph"`
-	TotalEdges    int           `json:"total_edges" doc:"Resolved edges before graph capping"`
+	TotalEdges    int           `json:"total_edges" doc:"Resolved edges before rendering cap"`
+	TotalCycles   int           `json:"total_cycles" doc:"Strongly connected groups before the cycle-list cap"`
 	NamingSource  string        `json:"naming_source" doc:"ai or heuristic"`
 	NamingError   string        `json:"naming_error,omitempty" doc:"AI naming failure, if configured but unsuccessful"`
+
+	communityMembers map[int][]GraphNode
 }
 
 // GraphNode is one parsed file in the dependency graph.
@@ -80,6 +83,7 @@ type Community struct {
 	InternalEdges int     `json:"internal_edges" doc:"Edges with both endpoints in this community"`
 	ExternalEdges int     `json:"external_edges" doc:"Edges crossing this community boundary"`
 	Cohesion      float64 `json:"cohesion" doc:"Internal edges / (internal + external), 0..1"`
+	ExamplePath   string  `json:"example_path,omitempty" doc:"Representative file path in the community"`
 	NamingSource  string  `json:"naming_source" doc:"ai or heuristic"`
 }
 
@@ -147,29 +151,49 @@ func buildGraph(root string, files []*parsedFile) Graph {
 		file   *parsedFile
 		degree int
 	}
-	ordered := make([]candidate, 0, len(files))
+	connected := make([]candidate, 0, len(files))
 	for _, file := range files {
 		if degree[file.path] > 0 {
-			ordered = append(ordered, candidate{file: file, degree: degree[file.path]})
+			connected = append(connected, candidate{file: file, degree: degree[file.path]})
 		}
 	}
-	graph.IsolatedNodes = len(files) - len(ordered)
-	if len(ordered) == 0 {
+	graph.IsolatedNodes = len(files) - len(connected)
+	if len(connected) == 0 {
 		return graph
 	}
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].degree == ordered[j].degree {
-			return ordered[i].file.path < ordered[j].file.path
+	sort.Slice(connected, func(i, j int) bool {
+		if connected[i].degree == connected[j].degree {
+			return connected[i].file.path < connected[j].file.path
 		}
-		return ordered[i].degree > ordered[j].degree
+		return connected[i].degree > connected[j].degree
 	})
 
-	truncated := len(ordered) > maxGraphNodes
-	if truncated {
-		ordered = ordered[:maxGraphNodes]
+	// Communities and cycles describe the repository, not the rendering
+	// sample. Build their input from every connected file and every resolved
+	// edge, then cap only the node/edge sets sent to the browser.
+	analysisNodes := make([]GraphNode, 0, len(connected))
+	for _, candidate := range connected {
+		file := candidate.file
+		analysisNodes = append(analysisNodes, GraphNode{
+			ID:       file.path,
+			Path:     file.path,
+			Label:    path.Base(file.path),
+			Language: file.languageName,
+			Lines:    file.lines,
+			Bytes:    file.bytes,
+			Nodes:    file.nodes,
+			Degree:   candidate.degree,
+			Symbols:  file.symbols,
+		})
 	}
-	selected := make(map[string]bool, len(ordered))
-	for _, candidate := range ordered {
+
+	displayOrdered := connected
+	truncated := len(displayOrdered) > maxGraphNodes
+	if truncated {
+		displayOrdered = displayOrdered[:maxGraphNodes]
+	}
+	selected := make(map[string]bool, len(displayOrdered))
+	for _, candidate := range displayOrdered {
 		selected[candidate.file.path] = true
 	}
 
@@ -200,8 +224,8 @@ func buildGraph(root string, files []*parsedFile) Graph {
 		inDegree[edge.Target]++
 	}
 
-	nodes := make([]GraphNode, 0, len(ordered))
-	for _, candidate := range ordered {
+	nodes := make([]GraphNode, 0, len(displayOrdered))
+	for _, candidate := range displayOrdered {
 		file := candidate.file
 		nodes = append(nodes, GraphNode{
 			ID:        file.path,
@@ -224,7 +248,8 @@ func buildGraph(root string, files []*parsedFile) Graph {
 		return nodes[i].Degree > nodes[j].Degree
 	})
 
-	communities, assignment, modularity := assignCommunities(nodes, displayEdges)
+	communities, assignment, modularity, membership := assignCommunities(analysisNodes, allEdges)
+	graph.communityMembers = membership
 	for i := range nodes {
 		if community, ok := assignment[nodes[i].ID]; ok {
 			nodes[i].Community = community
@@ -238,9 +263,11 @@ func buildGraph(root string, files []*parsedFile) Graph {
 		return displayEdges[i].Source < displayEdges[j].Source
 	})
 
+	allCycles := detectCycles(analysisNodes, allEdges, 0)
 	graph.Nodes = nodes
 	graph.Edges = displayEdges
-	graph.Cycles = detectCycles(nodes, displayEdges, 50)
+	graph.Cycles = capCycles(allCycles, 50)
+	graph.TotalCycles = len(allCycles)
 	graph.Communities = communities
 	graph.Modularity = modularity
 	graph.Truncated = truncated
@@ -685,9 +712,9 @@ func looksLikeTestFile(base string) bool {
 		strings.HasPrefix(base, "test_")
 }
 
-func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[string]int, float64) {
+func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[string]int, float64, map[int][]GraphNode) {
 	if len(nodes) == 0 || len(edges) == 0 {
-		return []Community{}, map[string]int{}, 0
+		return []Community{}, map[string]int{}, 0, map[int][]GraphNode{}
 	}
 
 	nodeIndex := make(map[string]int, len(nodes))
@@ -733,9 +760,13 @@ func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[s
 				members = append(members, nodes[index])
 			}
 		}
-		if len(members) > 0 {
-			ordered = append(ordered, group{label: communityLabel(members), members: members})
+		if len(members) == 0 {
+			continue
 		}
+		sort.Slice(members, func(i, j int) bool {
+			return members[i].ID < members[j].ID
+		})
+		ordered = append(ordered, group{label: communityLabel(members), members: members})
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		if len(ordered[i].members) == len(ordered[j].members) {
@@ -749,6 +780,7 @@ func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[s
 
 	assignment := make(map[string]int, len(nodes))
 	communities := make([]Community, 0, len(ordered))
+	membership := make(map[int][]GraphNode, len(ordered))
 	labelCount := make(map[string]int, len(ordered))
 	for id, group := range ordered {
 		label := group.label
@@ -756,11 +788,21 @@ func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[s
 		if labelCount[label] > 1 {
 			label = fmt.Sprintf("%s #%d", label, labelCount[label])
 		}
+		example := group.members[0].Path
+		exampleDegree := -1
+		for _, node := range group.members {
+			if node.Degree > exampleDegree {
+				example = node.Path
+				exampleDegree = node.Degree
+			}
+		}
 		communities = append(communities, Community{
-			ID:    id,
-			Label: label,
-			Size:  len(group.members),
+			ID:          id,
+			Label:       label,
+			Size:        len(group.members),
+			ExamplePath: example,
 		})
+		membership[id] = group.members
 		for _, node := range group.members {
 			assignment[node.ID] = id
 		}
@@ -790,7 +832,7 @@ func assignCommunities(nodes []GraphNode, edges []GraphEdge) ([]Community, map[s
 		}
 	}
 
-	return communities, assignment, modularity
+	return communities, assignment, modularity, membership
 }
 
 func communityLabel(members []GraphNode) string {
