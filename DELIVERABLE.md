@@ -26,7 +26,7 @@ open the app and click **Artemis demo**.
    the server validates every cited path and attaches its evidence lines. Source
    text is never sent.
 7. **Before/after March 2025** snapshot shift, normalized hotspot rates and
-   co-change pairs.
+   co-change pairs; co-change ignores the 12 newest commits to avoid in-flight bias.
 
 ## Run
 

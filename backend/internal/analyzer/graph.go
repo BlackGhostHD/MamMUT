@@ -857,26 +857,24 @@ func communityLabel(members []GraphNode) string {
 		}
 		common = common[:j]
 	}
-	if len(common) > 0 {
+	if len(common) > 0 && !genericCommunityPath(common) {
 		return strings.Join(common, "/")
 	}
 
 	counts := make(map[string]int)
 	for _, member := range members {
-		dir := path.Dir(member.Path)
-		top := "root"
-		if dir != "." {
-			top = strings.Split(dir, "/")[0]
+		feature := communityFeature(member.Path)
+		if feature != "" {
+			counts[feature]++
 		}
-		counts[top]++
 	}
-	type directoryCount struct {
+	type featureCount struct {
 		name  string
 		count int
 	}
-	ranked := make([]directoryCount, 0, len(counts))
+	ranked := make([]featureCount, 0, len(counts))
 	for name, count := range counts {
-		ranked = append(ranked, directoryCount{name: name, count: count})
+		ranked = append(ranked, featureCount{name: name, count: count})
 	}
 	sort.Slice(ranked, func(i, j int) bool {
 		if ranked[i].count == ranked[j].count {
@@ -884,8 +882,45 @@ func communityLabel(members []GraphNode) string {
 		}
 		return ranked[i].count > ranked[j].count
 	})
+	if len(ranked) == 0 {
+		if len(common) > 0 {
+			return strings.Join(common, "/")
+		}
+		return "root"
+	}
 	if len(ranked) == 1 || ranked[0].count*5 >= len(members)*3 {
 		return ranked[0].name
 	}
 	return ranked[0].name + " + " + ranked[1].name
+}
+
+var genericCommunitySegments = map[string]bool{
+	"src": true, "main": true, "test": true, "tests": true, "java": true,
+	"kotlin": true, "scala": true, "webapp": true, "app": true,
+	"resources": true, "lib": true, "libs": true, "packages": true,
+	"de": true, "com": true, "org": true, "net": true, "io": true,
+	"tum": true, "cit": true, "aet": true, "artemis": true,
+}
+
+func genericCommunityPath(segments []string) bool {
+	for _, segment := range segments {
+		if !genericCommunitySegments[strings.ToLower(segment)] {
+			return false
+		}
+	}
+	return true
+}
+
+// communityFeature returns the first meaningful path segment after common
+// source, language, and package roots. It keeps a large mixed community from
+// falling back to a label as unhelpful as "src".
+func communityFeature(filePath string) string {
+	parts := strings.Split(filePath, "/")
+	for _, part := range parts[:max(0, len(parts)-1)] {
+		lower := strings.ToLower(part)
+		if !genericCommunitySegments[lower] {
+			return lower
+		}
+	}
+	return ""
 }

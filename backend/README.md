@@ -92,9 +92,11 @@ before/after split without fetching years of unused history). `history` includes
 commits, before/after `2025-03-01` period totals, per-file churn hotspots, and
 co-change pairs (two files that appeared in the same non-merge commit). The pair
 count is shared commits, not causality; the UI shows the smaller-history share
-where it can derive file commit totals. Only current parsed files are included
-in hotspot and co-change results. Analysis uses `--name-only` so historical blob
-fetches are avoided.
+where it can derive file commit totals. Co-change ignores the newest 12 commits
+(the same set shown as Recent commits) so in-flight work does not dominate the
+coupling signal; `co_change_excluded` reports that count. Only current parsed
+files are included in hotspot and co-change results. Analysis uses `--name-only`
+so historical blob fetches are avoided.
 
 ## AI cluster naming
 
@@ -103,8 +105,11 @@ declaration names to the CHECK24 LLM gateway. Endpoint:
 `https://llm.hackatum.check24.de/api/v1/proxy/openai/auto/v1/chat/completions`;
 model: `deepseek-v4-flash-0731`. The key is read from `CHECK24`,
 `MAMMUT_AI_API_KEY`, or `LLM_API_KEY`; a root `.env` is loaded on startup. This is
-parallel bounded batches per analysis (up to 48 communities, 4 workers). Failure is non-fatal and
-falls back to directory-derived names. `graph.naming_source` and each
+parallel bounded batches per analysis (up to 48 communities, batches of 8 in 3
+workers, with retries). A second pass retries the largest communities that still
+have no name. Failure is non-fatal and falls back to directory-derived names;
+generic roots such as `src` or `src/main` are replaced by the dominant feature
+directory (for example `course + exercise`). `graph.naming_source` and each
 community's `naming_source` report `ai` vs `heuristic`.
 
 ## AI architecture review

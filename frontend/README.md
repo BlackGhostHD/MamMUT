@@ -27,7 +27,9 @@ resolved imports; it is explicitly heuristic and makes no model call.
 
 History comes from the repository's past commits: total commits/date range,
 recent commits, before/after `2025-03-01` period totals, churn hotspots, and
-co-change pairs ("changes together"). The per-file table shows the 200 largest
+co-change pairs ("changes together"). Co-change ignores the newest 12 commits
+shown as Recent commits so in-flight work does not dominate; the section labels
+the exclusion. The per-file table shows the 200 largest
 files; the rendered graph is capped at 300 connected files and 2,000 edges, with
 a notice when capped. Communities, coupling, modularity, and cycles are computed
 on the full import graph; only rendering is capped. Parsing and language stats

@@ -17,24 +17,29 @@ const (
 	maxCoChanges   = 200
 	maxRecent      = 12
 	maxCommitFiles = 40
+	// Co-change ignores the newest commits shown in Recent commits. In-flight
+	// work often touches spec/implementation pairs together and would otherwise
+	// dominate the coupling signal.
+	coChangeRecentExclusion = maxRecent
 )
 
 // HistoryReport summarizes commit history and change coupling.
 type HistoryReport struct {
-	Available      bool            `json:"available"`
-	Error          string          `json:"error,omitempty"`
-	Cutoff         string          `json:"cutoff"`
-	TotalCommits   int             `json:"total_commits"`
-	FirstCommit    string          `json:"first_commit,omitempty"`
-	LastCommit     string          `json:"last_commit,omitempty"`
-	ChangedFiles   int             `json:"changed_files"`
-	Before         Period          `json:"before"`
-	After          Period          `json:"after"`
-	Hotspots       []Hotspot       `json:"hotspots" nullable:"false"`
-	CoChanges      []CoChange      `json:"co_changes" nullable:"false"`
-	RecentCommits  []CommitInfo    `json:"recent_commits" nullable:"false"`
-	Activity       []MonthActivity `json:"activity" nullable:"false"`
-	HotspotsCapped bool            `json:"hotspots_capped"`
+	Available        bool            `json:"available"`
+	Error            string          `json:"error,omitempty"`
+	Cutoff           string          `json:"cutoff"`
+	TotalCommits     int             `json:"total_commits"`
+	FirstCommit      string          `json:"first_commit,omitempty"`
+	LastCommit       string          `json:"last_commit,omitempty"`
+	ChangedFiles     int             `json:"changed_files"`
+	Before           Period          `json:"before"`
+	After            Period          `json:"after"`
+	Hotspots         []Hotspot       `json:"hotspots" nullable:"false"`
+	CoChanges        []CoChange      `json:"co_changes" nullable:"false"`
+	CoChangeExcluded int             `json:"co_change_excluded" doc:"Newest commits excluded from co-change pairs"`
+	RecentCommits    []CommitInfo    `json:"recent_commits" nullable:"false"`
+	Activity         []MonthActivity `json:"activity" nullable:"false"`
+	HotspotsCapped   bool            `json:"hotspots_capped"`
 }
 
 // MonthActivity is one month of commit counts.
@@ -188,7 +193,7 @@ func Analyze(ctx context.Context, root string, currentFiles []string) HistoryRep
 			}
 		}
 
-		if len(commitFiles) >= 2 && len(commitFiles) <= maxCommitFiles {
+		if len(commitFiles) >= 2 && len(commitFiles) <= maxCommitFiles && report.TotalCommits > coChangeRecentExclusion {
 			paths := make([]string, 0, len(commitFiles))
 			for path := range commitFiles {
 				paths = append(paths, path)
@@ -260,6 +265,7 @@ func Analyze(ctx context.Context, root string, currentFiles []string) HistoryRep
 	report.After.FilesChanged = len(after.filesChanged)
 	report.After.Commits = after.commits
 	report.ChangedFiles = len(files)
+	report.CoChangeExcluded = min(report.TotalCommits, coChangeRecentExclusion)
 	if len(report.FirstCommit) >= 7 && len(report.LastCommit) >= 7 {
 		first, errFirst := time.Parse("2006-01", report.FirstCommit[:7])
 		last, errLast := time.Parse("2006-01", report.LastCommit[:7])

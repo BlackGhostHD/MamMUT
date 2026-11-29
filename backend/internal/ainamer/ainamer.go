@@ -40,9 +40,10 @@ type response struct {
 // Name asks the configured model for concise community names. Only paths and
 // declaration names are sent, never source text.
 const (
-	nameBatchSize   = 12
-	nameConcurrency = 4
-	nameMaxClusters = 48
+	nameBatchSize     = 8
+	nameConcurrency   = 3
+	nameBatchAttempts = 3
+	nameMaxClusters   = 48
 )
 
 // Name labels communities in parallel batches. A partial failure keeps names
@@ -80,7 +81,7 @@ func Name(ctx context.Context, clusters []Cluster) (map[int]string, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			names, err := nameBatch(ctx, batch)
+			names, err := nameBatchWithRetry(ctx, batch)
 			results <- batchResult{names: names, err: err}
 		}(batch)
 	}
@@ -106,6 +107,28 @@ func Name(ctx context.Context, clusters []Cluster) (map[int]string, error) {
 		return nil, errors.New("AI response contained no names")
 	}
 	return merged, nil
+}
+
+func nameBatchWithRetry(ctx context.Context, clusters []Cluster) (map[int]string, error) {
+	var lastErr error
+	for attempt := 0; attempt < nameBatchAttempts; attempt++ {
+		names, err := nameBatch(ctx, clusters)
+		if err == nil && len(names) > 0 {
+			return names, nil
+		}
+		lastErr = err
+		if errors.Is(err, ErrNotConfigured) || ctx.Err() != nil {
+			return nil, lastErr
+		}
+		if attempt+1 < nameBatchAttempts {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 400 * time.Millisecond):
+			}
+		}
+	}
+	return nil, lastErr
 }
 
 func nameBatch(ctx context.Context, clusters []Cluster) (map[int]string, error) {

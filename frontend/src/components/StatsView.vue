@@ -128,8 +128,10 @@ const coChangePairs = computed(() => {
   const repeated = all.filter((pair) => pair.count > 1)
   const shown = (repeated.length > 0 ? repeated : all).slice(0, 8)
   const maxCount = Math.max(1, ...shown.map((pair) => pair.count))
+  const excluded = props.result.history.co_change_excluded ?? 0
   return {
     oneOff: repeated.length === 0 && all.length > 0,
+    excluded,
     pairs: shown.map((pair, index) => {
       const sourceCommits = commitsByPath.get(pair.source) ?? 0
       const targetCommits = commitsByPath.get(pair.target) ?? 0
@@ -447,11 +449,15 @@ function severityClass(severity: string): string {
             <div class="history-list-block cochange-block">
               <div class="cochange-heading">
                 <h3>Co-change coupling</h3>
-                <span>{{ coChangePairs.pairs.length }} pairs</span>
+                <span>
+                  {{ coChangePairs.pairs.length }} pairs
+                  <template v-if="coChangePairs.excluded > 0">· excludes {{ coChangePairs.excluded }} newest</template>
+                </span>
               </div>
               <p class="cochange-explainer">
                 Files that appeared in the same non-merge commit. Count is the number of shared
                 commits; this is coupling evidence, not a claim that one file causes the other.
+                The newest commits shown above are excluded so in-flight work does not dominate.
               </p>
               <div v-if="coChangePairs.pairs.length > 0" class="cochange-pairs">
                 <button

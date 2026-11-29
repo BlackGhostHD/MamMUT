@@ -33,8 +33,8 @@ MamMUT analyzes a public Git repository and produces a blueprint-style field rep
 
 - **Go backend** using Huma on the standard library: async analysis jobs, Server-Sent Events progress, and a typed OpenAPI client.
 - **Parsing pipeline**: bounded worker pool, tree-sitter grammars, parallel parsing, import extraction, and path-based resolution. Special handling for Java wildcard imports, Go packages, C# namespaces, and TypeScript-style paths reduces false edges.
-- **Graph analysis**: deterministic Louvain community detection, cohesion and external coupling, strongly connected cycles, language filters, and a capped 300-node/2,000-edge rendering graph backed by complete stats.
-- **History analysis**: partial clone with `--filter=blob:none --shallow-since=2024-01-01`, name-only history, churn and co-change aggregation, and a before/after split for trend evidence.
+- **Graph analysis**: deterministic Louvain community detection, cohesion and external coupling, strongly connected cycles, language filters, and a capped 300-node/2,000-edge rendering graph. Communities, coupling, modularity, and cycles are computed on the full import graph.
+- **History analysis**: partial clone with `--filter=blob:none --shallow-since=2024-01-01`, name-only history, churn and co-change aggregation, and a before/after split for trend evidence. Co-change excludes the newest 12 commits so in-flight work does not dominate the coupling signal.
 - **Quality layer**: 163 local Semgrep rules across Go, Java, Python, JavaScript/TypeScript, Rust, C/C++, C#, Ruby, PHP, and Bash. Rules are versioned with the app so runs are offline and reproducible.
 - **Frontend**: Vue 3, TypeScript, Vite, and Cytoscape. The blueprint design system has a sticky report rail, accessibility-first high-contrast mode, responsive evidence cards, local report history, and line-range source links.
 - **AI boundary**: the model receives only structured facts and returns a constrained JSON assessment; failures fall back to deterministic output.

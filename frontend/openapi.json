@@ -585,6 +585,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "co_change_excluded": {
+            "description": "Newest commits excluded from co-change pairs",
+            "format": "int64",
+            "type": "integer"
+          },
           "co_changes": {
             "items": {
               "$ref": "#/components/schemas/CoChange"
@@ -632,6 +637,7 @@
           "after",
           "hotspots",
           "co_changes",
+          "co_change_excluded",
           "recent_commits",
           "activity",
           "hotspots_capped"

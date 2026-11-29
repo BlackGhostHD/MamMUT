@@ -380,6 +380,11 @@ export interface components {
             before: components["schemas"]["Period"];
             /** Format: int64 */
             changed_files: number;
+            /**
+             * Format: int64
+             * @description Newest commits excluded from co-change pairs
+             */
+            co_change_excluded: number;
             co_changes: components["schemas"]["CoChange"][];
             cutoff: string;
             error?: string;
