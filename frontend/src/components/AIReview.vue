@@ -39,6 +39,13 @@ function simulateCachedReview() {
   }, 2600)
 }
 
+function productionCommunityPath(communityId: number): string | undefined {
+  const node = props.result.graph.nodes
+    .filter((entry) => entry.community === communityId && !isSuppressedPath(entry.path))
+    .sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path))[0]
+  return node?.path
+}
+
 function buildFacts(): ReviewFacts {
   const result = props.result
   const severityOrder: Record<string, number> = { error: 0, warning: 1, info: 2 }
@@ -116,7 +123,10 @@ function buildFacts(): ReviewFacts {
       size: community.size,
       cohesion: community.cohesion,
       external_edges: community.external_edges,
-      example_path: community.example_path,
+      example_path:
+        community.example_path && !isSuppressedPath(community.example_path)
+          ? community.example_path
+          : productionCommunityPath(community.id),
     })),
     cycles,
   }

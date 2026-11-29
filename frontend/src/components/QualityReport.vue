@@ -297,7 +297,17 @@ const fragileCommunityCount = computed(() => {
 
 const communityRepresentatives = computed(() => {
   const best = new Map<number, GraphNode>()
+  const fallback = new Map<number, GraphNode>()
   for (const node of props.result.graph.nodes) {
+    const currentFallback = fallback.get(node.community)
+    if (
+      !currentFallback ||
+      node.degree > currentFallback.degree ||
+      (node.degree === currentFallback.degree && compareText(node.path, currentFallback.path) < 0)
+    ) {
+      fallback.set(node.community, node)
+    }
+    if (isSuppressedPath(node.path)) continue
     const current = best.get(node.community)
     if (
       !current ||
@@ -307,11 +317,17 @@ const communityRepresentatives = computed(() => {
       best.set(node.community, node)
     }
   }
+  for (const [id, node] of fallback) {
+    if (!best.has(id)) best.set(id, node)
+  }
   return new Map([...best].map(([id, node]) => [id, node.path]))
 })
 
 function communityPath(community: Community): string | undefined {
-  return community.example_path || communityRepresentatives.value.get(community.id)
+  if (community.example_path && !isSuppressedPath(community.example_path)) {
+    return community.example_path
+  }
+  return communityRepresentatives.value.get(community.id)
 }
 
 function worstParseFile(language?: string): { path: string; errorNodes: number } | null {
