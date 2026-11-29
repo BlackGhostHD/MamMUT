@@ -818,9 +818,9 @@ function exportMarkdown() {
       hotspot and community evidence.
     </p>
     <p class="quality-footnote">
-      Generated, vendored, example, and test paths are excluded from this ranking;
-      intentional eval calls in wrappers, shells, and script engines are suppressed.
-      They remain visible in Code smells.
+      Generated, vendored, example, test, and build-tooling paths are excluded from
+      this ranking; intentional eval calls in wrappers, shells, and script engines are
+      suppressed. They remain visible in Code smells.
     </p>
   </section>
 </template>

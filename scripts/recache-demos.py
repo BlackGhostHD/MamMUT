@@ -11,9 +11,10 @@ Then run from the repository root:
 
 The script uses the backend's async job API, runs at most two analyses at a
 time, and writes ``frontend/public/demo/<slug>.json``. The review fact pack
-mirrors ``frontend/src/quality.ts``: generated, vendored, example, and test
-paths are excluded, and intentional eval calls in wrappers/shells/scripts are
-suppressed. Keep both copies in sync when changing the ranking policy.
+mirrors ``frontend/src/quality.ts``: generated, vendored, example, test, and
+build-tooling paths are excluded, and intentional eval calls in
+wrappers/shells/scripts are suppressed. Keep both copies in sync when changing
+the ranking policy.
 """
 
 from __future__ import annotations
@@ -49,6 +50,9 @@ GENERATED_SEGMENTS = {
 EXAMPLE_SEGMENTS = {
     "example", "examples", "sample", "samples", "demo", "demos", "playground",
     "benchmark", "benchmarks",
+}
+TOOLING_SEGMENTS = {
+    "scripts", "supporting_scripts",
 }
 GENERATED_BASENAMES = {
     "gradlew", "gradlew.bat", "parser.c", "parser.h", "binding.c", "binding.cc",
@@ -90,8 +94,12 @@ def is_example_path(path: str) -> bool:
     return any(part in EXAMPLE_SEGMENTS for part in segments(path))
 
 
+def is_tooling_path(path: str) -> bool:
+    return any(part in TOOLING_SEGMENTS for part in segments(path))
+
+
 def is_suppressed_path(path: str) -> bool:
-    return is_test_path(path) or is_generated_path(path) or is_example_path(path)
+    return is_test_path(path) or is_generated_path(path) or is_example_path(path) or is_tooling_path(path)
 
 
 def is_intentional_eval(finding: dict) -> bool:

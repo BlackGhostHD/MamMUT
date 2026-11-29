@@ -54,6 +54,11 @@ const EXAMPLE_SEGMENTS: Record<string, true> = {
   benchmarks: true,
 }
 
+const TOOLING_SEGMENTS: Record<string, true> = {
+  scripts: true,
+  supporting_scripts: true,
+}
+
 const GENERATED_BASENAMES: Record<string, true> = {
   gradlew: true,
   'gradlew.bat': true,
@@ -91,8 +96,12 @@ export function isExamplePath(path: string): boolean {
   return segments(path).some((part) => Object.hasOwn(EXAMPLE_SEGMENTS, part))
 }
 
+export function isToolingPath(path: string): boolean {
+  return segments(path).some((part) => Object.hasOwn(TOOLING_SEGMENTS, part))
+}
+
 export function isSuppressedPath(path: string): boolean {
-  return isTestPath(path) || isGeneratedPath(path) || isExamplePath(path)
+  return isTestPath(path) || isGeneratedPath(path) || isExamplePath(path) || isToolingPath(path)
 }
 
 function isIntentionalEval(finding: RankableFinding): boolean {

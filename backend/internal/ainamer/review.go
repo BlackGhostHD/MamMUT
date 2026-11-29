@@ -127,6 +127,7 @@ Rules:
 - Never use a directory, ".", a URL, or any path that is absent from Facts.
 - Prefer findings that include a line number; the server attaches line ranges to valid paths.
 - Each risk must cite concrete evidence (numbers, coupling, cycles, hotspots, lint counts).
+- Copy counts exactly as supplied; do not round, approximate, or reconcile them.
 - Do not give generic advice.
 - Mention whether the codebase looks healthy, drifting, or risky when facts support it.
 - When before/after counts are present, compare them. More activity is not automatically worse.
