@@ -116,6 +116,9 @@ function isIntentionalEval(finding: RankableFinding): boolean {
     (base === 'shell.py' ||
       base === 'manage.py' ||
       base === 'console.py' ||
+      base === 'questioner.py' ||
+      path.startsWith('scripts/') ||
+      path.includes('/scripts/') ||
       path.includes('/management/commands/'))
   ) {
     return true

@@ -29,6 +29,7 @@ interface QualityItem {
   location?: string
   sourceLine?: number
   sourceEndLine?: number
+  reserve?: boolean
 }
 
 const MAX_FIX_FIRST = 8
@@ -226,6 +227,20 @@ function selectFixFirst(candidates: QualityItem[]): QualityItem[] {
     if (selected.length >= MAX_FIX_FIRST) break
   }
 
+  // A file with substantial churn is directly actionable. Keep one such
+  // hotspot ahead of aggregate community warnings, which describe a boundary
+  // but do not name a file to change.
+  for (const item of ranked) {
+    if (selected.length >= MAX_FIX_FIRST) break
+    if (!item.reserve || selectedIds.has(item.id)) continue
+    const count = counts.get(item.category) ?? 0
+    if (count >= CATEGORY_LIMITS[item.category]) continue
+    selected.push(item)
+    selectedIds.add(item.id)
+    counts.set(item.category, count + 1)
+    break
+  }
+
   for (const item of ranked) {
     if (selected.length >= MAX_FIX_FIRST) break
     if (selectedIds.has(item.id)) continue
@@ -363,10 +378,10 @@ const allCandidates = computed<QualityItem[]>(() => {
       const trend = hotspotTrend(hotspot)
       const severity: Severity = trend === 'emerging' || hotspot.commits >= 10 ? 'warning' : 'info'
       const trendBoost =
-        trend === 'emerging' ? 500 + Math.min((hotspot.after - hotspot.before) * 12, 300) : 0
+        trend === 'emerging' ? 600 + Math.min((hotspot.after - hotspot.before) * 12, 300) : 0
       const subscore =
-        Math.min(hotspot.commits, 100) * 7 +
-        Math.min(Math.round(hotspot.churn / 25), 500) +
+        Math.min(hotspot.commits, 100) * 10 +
+        Math.min(Math.round(hotspot.churn / 20), 500) +
         trendBoost
       items.push({
         id: `hotspot:${hotspot.path}`,
@@ -376,6 +391,7 @@ const allCandidates = computed<QualityItem[]>(() => {
         title: hotspot.path,
         evidence: `${formatNumber(hotspot.commits)} commits · ${formatNumber(hotspot.before)}→${formatNumber(hotspot.after)} before/after (${trend})`,
         path: hotspot.path,
+        reserve: hotspot.commits >= 20,
       })
     }
   }
@@ -390,9 +406,9 @@ const allCandidates = computed<QualityItem[]>(() => {
         ? 'warning'
         : 'info'
     const subscore =
-      Math.round((1 - community.cohesion) * 700) +
-      Math.min(community.external_edges * 25, 600) +
-      Math.min(community.size * 15, 300)
+      Math.round((1 - community.cohesion) * 600) +
+      Math.min(community.external_edges * 15, 450) +
+      Math.min(community.size * 10, 200)
     items.push({
       id: `community:${community.id}`,
       category: 'community',
