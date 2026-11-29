@@ -53,3 +53,11 @@ functional with heuristic names and no LLM review.
 - Clone timeout 5 minutes; async job deadline 15 minutes.
 - Architecture read is path/import heuristics, not proof of design intent.
 - Test/generated source parser errors are not scored; authored-source errors remain.
+
+## Refreshing the cached demos
+
+Start the backend (`cd backend && go run .`) in one terminal, then run
+`make recache` from the repository root. The script analyzes the three judged
+repositories through the async job API, rebuilds the review fact packs, and
+overwrites `frontend/public/demo/<slug>.json`. The review call needs the
+CHECK24 key in `.env`; add `--skip-review` to refresh analyses only.

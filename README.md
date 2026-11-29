@@ -32,7 +32,8 @@ pnpm dev                 # :5173, proxies /api
 
 `pnpm build` runs `vue-tsc` and Vite. `pnpm gen:api` regenerates the typed client from
 the backend OpenAPI document. See `DELIVERABLE.md` for the three judged repositories,
-cached demo artifacts and the three-minute demo flow.
+cached demo artifacts and the three-minute demo flow. Start the backend and run
+`make recache` to regenerate the cached analyses and reviews.
 
 ## Configuration
 

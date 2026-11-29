@@ -1,4 +1,4 @@
-.PHONY: install backend frontend build test demo
+.PHONY: install backend frontend build test demo recache
 
 install:
 	cd frontend && pnpm install
@@ -19,3 +19,6 @@ test:
 
 demo:
 	@echo "Start backend + frontend, open http://127.0.0.1:5173, click Artemis demo."
+
+recache:
+	python3 scripts/recache-demos.py
