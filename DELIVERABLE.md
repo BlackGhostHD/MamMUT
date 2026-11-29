@@ -22,7 +22,9 @@ open the app and click **Artemis demo**.
 3. Spring/community map with topology, file focus, community focus and search.
 4. **Fix first** architecture-first ranking with source links and graph actions.
 5. **Architecture read**: layers, shapes, pattern signals, structural risks.
-6. **LLM judge** on a deterministic fact pack; source text is never sent.
+6. **LLM judge** on a deterministic fact pack with top findings and line ranges;
+   the server validates every cited path and attaches its evidence lines. Source
+   text is never sent.
 7. **Before/after March 2025** snapshot shift, normalized hotspot rates and
    co-change pairs.
 

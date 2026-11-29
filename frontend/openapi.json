@@ -1096,6 +1096,9 @@
             "format": "double",
             "type": "number"
           },
+          "example_path": {
+            "type": "string"
+          },
           "external_edges": {
             "format": "int64",
             "type": "integer"
@@ -1179,6 +1182,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFinding"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "hotspots": {
             "items": {
               "$ref": "#/components/schemas/ReviewHotspot"
@@ -1197,6 +1209,10 @@
               "null"
             ]
           },
+          "lint_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
           "lint_rules": {
             "items": {
               "$ref": "#/components/schemas/ReviewRule"
@@ -1205,6 +1221,10 @@
               "array",
               "null"
             ]
+          },
+          "lint_total": {
+            "format": "int64",
+            "type": "integer"
           },
           "repo_url": {
             "type": "string"
@@ -1225,10 +1245,49 @@
           "before_files",
           "after_commits",
           "after_files",
+          "lint_total",
+          "lint_errors",
           "lint_rules",
+          "findings",
           "hotspots",
           "communities",
           "cycles"
+        ],
+        "type": "object"
+      },
+      "ReviewFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "end_line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "message",
+          "severity",
+          "path",
+          "line"
         ],
         "type": "object"
       },
@@ -1259,11 +1318,40 @@
         ],
         "type": "object"
       },
+      "ReviewPath": {
+        "additionalProperties": false,
+        "properties": {
+          "end_line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "ReviewRisk": {
         "additionalProperties": false,
         "properties": {
           "evidence": {
             "type": "string"
+          },
+          "evidence_paths": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewPath"
+            },
+            "type": "array"
           },
           "paths": {
             "items": {
@@ -1278,7 +1366,8 @@
         "required": [
           "title",
           "evidence",
-          "paths"
+          "paths",
+          "evidence_paths"
         ],
         "type": "object"
       },

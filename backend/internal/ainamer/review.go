@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"time"
 )
@@ -25,10 +26,23 @@ type ReviewFacts struct {
 	BeforeFiles   int             `json:"before_files"`
 	AfterCommits  int             `json:"after_commits"`
 	AfterFiles    int             `json:"after_files"`
+	LintTotal     int             `json:"lint_total"`
+	LintErrors    int             `json:"lint_errors"`
 	LintRules     []ReviewRule    `json:"lint_rules"`
+	Findings      []ReviewFinding `json:"findings"`
 	Hotspots      []ReviewHotspot `json:"hotspots"`
 	Communities   []ReviewCluster `json:"communities"`
 	Cycles        [][]string      `json:"cycles"`
+}
+
+type ReviewFinding struct {
+	RuleID   string `json:"rule_id"`
+	Message  string `json:"message"`
+	Severity string `json:"severity"`
+	Category string `json:"category,omitempty"`
+	Path     string `json:"path"`
+	Line     int    `json:"line"`
+	EndLine  int    `json:"end_line,omitempty"`
 }
 
 type ReviewRule struct {
@@ -45,16 +59,31 @@ type ReviewHotspot struct {
 }
 
 type ReviewCluster struct {
-	Label    string  `json:"label"`
-	Size     int     `json:"size"`
-	Cohesion float64 `json:"cohesion"`
-	External int     `json:"external_edges"`
+	Label       string  `json:"label"`
+	Size        int     `json:"size"`
+	Cohesion    float64 `json:"cohesion"`
+	External    int     `json:"external_edges"`
+	ExamplePath string  `json:"example_path,omitempty"`
+}
+
+type ReviewPath struct {
+	Path    string `json:"path"`
+	Line    int    `json:"line,omitempty"`
+	EndLine int    `json:"end_line,omitempty"`
+	Kind    string `json:"kind,omitempty"`
 }
 
 type ReviewRisk struct {
+	Title         string       `json:"title"`
+	Evidence      string       `json:"evidence"`
+	Paths         []string     `json:"paths" nullable:"false"`
+	EvidencePaths []ReviewPath `json:"evidence_paths" nullable:"false"`
+}
+
+type reviewRiskOutput struct {
 	Title    string   `json:"title"`
 	Evidence string   `json:"evidence"`
-	Paths    []string `json:"paths" nullable:"false"`
+	Paths    []string `json:"paths"`
 }
 
 type AIReview struct {
@@ -94,6 +123,9 @@ Return strictly this JSON and nothing else:
 
 Rules:
 - Max 3 risks, most important first. Be terse; do not reason step by step.
+- Each risk must cite at least one exact path copied from findings[].path, hotspots[].path, cycles[].files, or communities[].example_path.
+- Never use a directory, ".", a URL, or any path that is absent from Facts.
+- Prefer findings that include a line number; the server attaches line ranges to valid paths.
 - Each risk must cite concrete evidence (numbers, coupling, cycles, hotspots, lint counts).
 - Do not give generic advice.
 - Mention whether the codebase looks healthy, drifting, or risky when facts support it.
@@ -180,20 +212,25 @@ Facts:
 		return result
 	}
 	var parsed struct {
-		Summary string `json:"summary"`
-		Risks   []struct {
-			Title    string   `json:"title"`
-			Evidence string   `json:"evidence"`
-			Paths    []string `json:"paths"`
-		} `json:"risks"`
+		Summary string             `json:"summary"`
+		Risks   []reviewRiskOutput `json:"risks"`
 	}
 	if err := json.Unmarshal([]byte(content[start:end+1]), &parsed); err != nil {
 		result.Error = "could not decode review JSON: " + err.Error()
 		return result
 	}
 	result.Summary = strings.TrimSpace(parsed.Summary)
-	for _, risk := range parsed.Risks {
-		if len(result.Risks) >= 3 {
+	result.Risks = validateReviewRisks(parsed.Risks, reviewEvidenceIndex(facts))
+	if result.Summary == "" && len(result.Risks) == 0 {
+		result.Error = "AI response contained no assessment"
+	}
+	return result
+}
+
+func validateReviewRisks(risks []reviewRiskOutput, knownPaths map[string]ReviewPath) []ReviewRisk {
+	validated := make([]ReviewRisk, 0, len(risks))
+	for _, risk := range risks {
+		if len(validated) >= 3 {
 			break
 		}
 		title := strings.TrimSpace(risk.Title)
@@ -201,20 +238,75 @@ Facts:
 		if title == "" || evidence == "" {
 			continue
 		}
+		validEvidence := make([]ReviewPath, 0, len(risk.Paths))
 		paths := make([]string, 0, len(risk.Paths))
-		for _, path := range risk.Paths {
-			if path = strings.TrimSpace(path); path != "" {
-				paths = append(paths, path)
+		seen := make(map[string]bool, len(risk.Paths))
+		for _, rawPath := range risk.Paths {
+			cleaned := normalizeReviewPath(rawPath)
+			if cleaned == "" || seen[cleaned] {
+				continue
 			}
+			known, ok := knownPaths[cleaned]
+			if !ok {
+				continue
+			}
+			seen[cleaned] = true
+			validEvidence = append(validEvidence, known)
+			paths = append(paths, cleaned)
 		}
-		result.Risks = append(result.Risks, ReviewRisk{
-			Title:    title,
-			Evidence: evidence,
-			Paths:    paths,
+		if len(validEvidence) == 0 {
+			continue
+		}
+		validated = append(validated, ReviewRisk{
+			Title:         title,
+			Evidence:      evidence,
+			Paths:         paths,
+			EvidencePaths: validEvidence,
 		})
 	}
-	if result.Summary == "" && len(result.Risks) == 0 {
-		result.Error = "AI response contained no assessment"
+	return validated
+}
+
+// reviewEvidenceIndex maps every path the model is allowed to cite to the
+// deterministic line range we can attach to it. The model never supplies
+// paths that are not in this map.
+func reviewEvidenceIndex(facts ReviewFacts) map[string]ReviewPath {
+	known := make(map[string]ReviewPath)
+	add := func(rawPath string, line, endLine int, kind string) {
+		cleaned := normalizeReviewPath(rawPath)
+		if cleaned == "" {
+			return
+		}
+		if _, exists := known[cleaned]; exists {
+			return
+		}
+		known[cleaned] = ReviewPath{Path: cleaned, Line: line, EndLine: endLine, Kind: kind}
 	}
-	return result
+	for _, finding := range facts.Findings {
+		add(finding.Path, finding.Line, finding.EndLine, "finding")
+	}
+	for _, hotspot := range facts.Hotspots {
+		add(hotspot.Path, 0, 0, "hotspot")
+	}
+	for _, cycle := range facts.Cycles {
+		for _, file := range cycle {
+			add(file, 0, 0, "cycle")
+		}
+	}
+	for _, community := range facts.Communities {
+		add(community.ExamplePath, 0, 0, "community")
+	}
+	return known
+}
+
+func normalizeReviewPath(rawPath string) string {
+	cleaned := strings.TrimSpace(strings.ReplaceAll(rawPath, "\\", "/"))
+	if cleaned == "" || strings.HasSuffix(cleaned, "/") {
+		return ""
+	}
+	cleaned = path.Clean(cleaned)
+	if cleaned == "." || cleaned == "/" || strings.HasPrefix(cleaned, "../") || strings.Contains(cleaned, "/../") {
+		return ""
+	}
+	return cleaned
 }

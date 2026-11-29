@@ -580,6 +580,7 @@ export interface components {
         ReviewCluster: {
             /** Format: double */
             cohesion: number;
+            example_path?: string;
             /** Format: int64 */
             external_edges: number;
             label: string;
@@ -608,12 +609,28 @@ export interface components {
             error_nodes: number;
             /** Format: int64 */
             files_parsed: number;
+            findings: components["schemas"]["ReviewFinding"][] | null;
             hotspots: components["schemas"]["ReviewHotspot"][] | null;
             languages: string[] | null;
+            /** Format: int64 */
+            lint_errors: number;
             lint_rules: components["schemas"]["ReviewRule"][] | null;
+            /** Format: int64 */
+            lint_total: number;
             repo_url: string;
             /** Format: int64 */
             total_lines: number;
+        };
+        ReviewFinding: {
+            category?: string;
+            /** Format: int64 */
+            end_line?: number;
+            /** Format: int64 */
+            line: number;
+            message: string;
+            path: string;
+            rule_id: string;
+            severity: string;
         };
         ReviewHotspot: {
             /** Format: int64 */
@@ -624,8 +641,17 @@ export interface components {
             commits: number;
             path: string;
         };
+        ReviewPath: {
+            /** Format: int64 */
+            end_line?: number;
+            kind?: string;
+            /** Format: int64 */
+            line?: number;
+            path: string;
+        };
         ReviewRisk: {
             evidence: string;
+            evidence_paths: components["schemas"]["ReviewPath"][];
             paths: string[];
             title: string;
         };

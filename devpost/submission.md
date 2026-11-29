@@ -25,7 +25,7 @@ MamMUT analyzes a public Git repository and produces a blueprint-style field rep
 - **Code smells** — runs a bundled, reproducible set of **163 Semgrep rules** and ranks findings in a deterministic “Fix first” quality report.
 - **Evidence, not just links** — finding locations link to the exact GitHub/GitLab/Bitbucket/Codeberg file range, including multi-line anchors such as `#L234-L240`; reports can be exported as Markdown.
 - **Architecture read** — derives layer traffic, architecture shapes, pattern-name signals, and structural risks from paths and resolved imports.
-- **Evidence-only AI** — optional community naming and architecture review use a compact fact pack (cycles, coupling, hotspots, lint counts). Source text is never sent; the report remains useful with no API key.
+- **Evidence-only AI** — optional community naming and architecture review use a compact fact pack (cycles, coupling, hotspots, top findings with line ranges). The server validates every cited path and attaches line-level evidence. Source text is never sent; the report remains useful with no API key.
 - **Built for a demo** — three cached reports (Artemis, Django, Spring Framework) replay the analysis experience without cloning or calling a model.
 - **Safe by default** — URL validation, private-address rejection, shallow blobless clone, strict size/time limits, isolated temporary workspace, and cleanup.
 

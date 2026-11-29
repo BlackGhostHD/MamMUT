@@ -46,6 +46,11 @@ Each has a full analysis and a cached AI assessment; the UI replays the initial
 analysis steps and a short simulated assessment without cloning, calling a model,
 or writing to history.
 
+The on-demand LLM review receives the top actionable findings with exact paths
+and line ranges, plus hotspots, communities, and cycles. The server rejects
+invented paths and returns validated `evidence_paths`; the UI renders each as a
+source link to the cited line.
+
 Analysis runs through the async job API: the UI starts a job, opens an
 `EventSource` on `/api/analyze/jobs/{id}/events`, and renders all analysis steps
 up front. The current step has a spinner; completed steps are checked. No polling.

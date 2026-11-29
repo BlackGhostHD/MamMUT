@@ -6,6 +6,8 @@ import {
   type AnalyzeResult,
   type ReviewFacts,
 } from '../api/client'
+import { sourceUrl } from '../source'
+import { isRankableFinding, isSuppressedPath } from '../quality'
 
 const props = defineProps<{
   result: AnalyzeResult
@@ -39,6 +41,40 @@ function simulateCachedReview() {
 
 function buildFacts(): ReviewFacts {
   const result = props.result
+  const severityOrder: Record<string, number> = { error: 0, warning: 1, info: 2 }
+  const actionable = result.lint.findings
+    .filter(isRankableFinding)
+    .filter((finding) => finding.severity.toLowerCase() !== 'info')
+    .sort(
+      (a, b) =>
+        (severityOrder[a.severity.toLowerCase()] ?? 9) -
+          (severityOrder[b.severity.toLowerCase()] ?? 9) ||
+        a.path.localeCompare(b.path) ||
+        a.start_line - b.start_line ||
+        a.rule_id.localeCompare(b.rule_id),
+    )
+  const actionableRules = new Set(actionable.map((finding) => finding.rule_id))
+  const lintErrors = result.lint.rules.length > 0
+    ? result.lint.rules
+        .filter((rule) => rule.severity.toLowerCase() === 'error')
+        .reduce((total, rule) => total + rule.count, 0)
+    : result.lint.findings.filter((finding) => finding.severity.toLowerCase() === 'error').length
+  const hotspots = result.history.hotspots
+    .filter((hotspot) => !isSuppressedPath(hotspot.path))
+    .slice(0, 3)
+  const communities = [...result.graph.communities]
+    .sort(
+      (a, b) =>
+        b.external_edges - a.external_edges ||
+        a.cohesion - b.cohesion ||
+        a.id - b.id,
+    )
+    .slice(0, 4)
+  const cycles = (result.graph.cycles ?? [])
+    .map((cycle) => cycle.files.filter((file) => !isSuppressedPath(file)))
+    .filter((files) => files.length > 0)
+    .slice(0, 3)
+
   return {
     repo_url: result.repo_url,
     commit: result.commit,
@@ -50,29 +86,80 @@ function buildFacts(): ReviewFacts {
     before_files: result.history.before.files_changed,
     after_commits: result.history.after.commits,
     after_files: result.history.after.files_changed,
-    lint_rules: result.lint.rules.slice(0, 5).map((rule) => ({
-      rule_id: rule.rule_id,
-      count: rule.count,
-      severity: rule.severity,
+    lint_total: result.lint.total,
+    lint_errors: lintErrors,
+    lint_rules: result.lint.rules
+      .filter((rule) => actionableRules.has(rule.rule_id))
+      .slice(0, 5)
+      .map((rule) => ({
+        rule_id: rule.rule_id,
+        count: rule.count,
+        severity: rule.severity,
+      })),
+    findings: actionable.slice(0, 12).map((finding) => ({
+      rule_id: finding.rule_id,
+      message: finding.message,
+      severity: finding.severity,
+      category: finding.category,
+      path: finding.path,
+      line: finding.start_line > 0 ? finding.start_line : 1,
+      end_line: finding.end_line > finding.start_line ? finding.end_line : undefined,
     })),
-    hotspots: result.history.hotspots.slice(0, 3).map((hotspot) => ({
+    hotspots: hotspots.map((hotspot) => ({
       path: hotspot.path,
       commits: hotspot.commits,
       before: hotspot.before,
       after: hotspot.after,
     })),
-    communities: result.graph.communities.slice(0, 4).map((community) => ({
+    communities: communities.map((community) => ({
       label: community.label,
       size: community.size,
       cohesion: community.cohesion,
       external_edges: community.external_edges,
+      example_path: community.example_path,
     })),
-    cycles: (result.graph.cycles ?? []).slice(0, 3).map((cycle) => cycle.files),
+    cycles,
   }
 }
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+type RiskEvidence = {
+  path: string
+  line?: number
+  end_line?: number
+}
+
+function lineForPath(path: string): number | undefined {
+  const finding = props.result.lint.findings.find((entry) => entry.path === path)
+  return finding && finding.start_line > 0 ? finding.start_line : undefined
+}
+
+function evidenceFor(risk: AIReview['risks'][number]): RiskEvidence[] {
+  if (risk.evidence_paths && risk.evidence_paths.length > 0) {
+    return risk.evidence_paths.map((evidence) => ({
+      path: evidence.path,
+      line: evidence.line && evidence.line > 0 ? evidence.line : undefined,
+      end_line: evidence.end_line && evidence.end_line > 0 ? evidence.end_line : undefined,
+    }))
+  }
+  return risk.paths.map((path) => ({ path, line: lineForPath(path) }))
+}
+
+function evidenceLabel(evidence: RiskEvidence): string {
+  return evidence.line ? `${evidence.path}:${evidence.line}` : evidence.path
+}
+
+function evidenceHref(evidence: RiskEvidence): string | null {
+  return sourceUrl(
+    props.result.repo_url,
+    props.result.commit,
+    evidence.path,
+    evidence.line,
+    evidence.end_line,
+  )
 }
 
 async function runReview() {
@@ -186,17 +273,27 @@ onBeforeUnmount(() => {
           <div class="risk-body">
             <h3><span class="risk-index">{{ index + 1 }}</span>{{ risk.title }}</h3>
             <p>{{ risk.evidence }}</p>
-            <div v-if="risk.paths.length > 0" class="risk-paths">
-              <button
-                v-for="path in risk.paths"
-                :key="path"
-                type="button"
-                class="path-chip"
-                :title="path"
-                @click="emit('selectPath', path)"
-              >
-                {{ path }}
-              </button>
+            <div v-if="evidenceFor(risk).length > 0" class="risk-paths">
+              <template v-for="evidence in evidenceFor(risk)" :key="`${evidence.path}:${evidence.line ?? ''}`">
+                <button
+                  type="button"
+                  class="path-chip"
+                  :title="evidence.path"
+                  @click="emit('selectPath', evidence.path)"
+                >
+                  {{ evidenceLabel(evidence) }}
+                </button>
+                <a
+                  v-if="evidenceHref(evidence)"
+                  class="path-source"
+                  :href="evidenceHref(evidence) ?? undefined"
+                  target="_blank"
+                  rel="noreferrer"
+                  :title="`Open ${evidence.path} on the source host`"
+                >
+                  Source ↗
+                </a>
+              </template>
             </div>
           </div>
         </article>
@@ -401,6 +498,18 @@ onBeforeUnmount(() => {
 
 .path-chip:hover {
   border-color: var(--accent);
+}
+
+.path-source {
+  padding: 3px 6px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.path-source:hover {
+  color: var(--accent);
 }
 
 .ai-note {

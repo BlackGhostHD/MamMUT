@@ -109,11 +109,14 @@ community's `naming_source` report `ai` vs `heuristic`.
 
 ## AI architecture review
 
-`POST /api/analyze/review` accepts a deterministic fact pack (cycles, rank
-signals, hotspots, communities, lint counts) and returns a short assessment with
-evidence-backed risks. The prompt explicitly forbids claims outside those facts;
-source text is never sent. The UI exposes this as an on-demand **Ask the model**
-action on a completed report.
+`POST /api/analyze/review` accepts a deterministic fact pack: aggregate metrics,
+the top actionable findings with rule, path, line, and message, hotspots,
+communities, and cycles. It returns a short assessment with evidence-backed
+risks. The server attaches validated `evidence_paths` (path plus line range) to
+each risk; paths returned by the model are accepted only when they match a fact.
+The prompt explicitly forbids claims outside those facts; source text is never
+sent. The UI exposes this as an on-demand **Ask the model** action on a completed
+report.
 
 ## Progress memes
 
